@@ -1,0 +1,6 @@
+{
+  "name": "TKB Primary Web",
+  "description": "Phần mềm quản lý và tự động xếp thời khóa biểu trường tiểu học dạy học 2 buổi/ngày (5 buổi sáng, 4 buổi chiều), tối ưu tiết trống giáo viên, ưu tiên Toán và Tiếng Việt buổi sáng, phân quyền RBAC và xuất Excel/In ấn.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
