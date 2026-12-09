@@ -1,4 +1,4 @@
-import express, { Response } from 'express';
+import express, { type Response } from 'express';
 import { z } from 'zod';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { db } from '../db/index.ts';
@@ -19,7 +19,7 @@ import {
   timetableRuns,
   users,
 } from '../db/schema.ts';
-import { AuthRequest, requireAuth, requireRoles, UserRole } from '../middleware/auth.ts';
+import { type AuthRequest, requireAuth, requireRoles, type UserRole } from '../middleware/auth.ts';
 import {
   copySchoolYearData,
   DEFAULT_CONSTRAINTS,
@@ -31,9 +31,9 @@ import {
   canSubjectUseHomeroomFallback,
   evaluateTimetable,
   getSolutionForIssue,
-  PlacedEntry,
-  SolverInput,
-  SolverStrategy,
+  type PlacedEntry,
+  type SolverInput,
+  type SolverStrategy,
   solveSchoolTimetable,
   validateManualSwapOrMove,
   validateSchoolYearData,
@@ -48,9 +48,9 @@ import {
   normalizeRoomRow,
   normalizeTeacherRow,
   parseExcelBuffer,
-  TimetableExportScope,
+  type TimetableExportScope,
 } from './excelService.ts';
-import { generateTimetablePdf, PdfExportScope } from './pdfService.ts';
+import { generateTimetablePdf, type PdfExportScope } from './pdfService.ts';
 import { generateRoomCodingGuideDocx, generateWorkflowGuideDocx } from './wordGuideService.ts';
 import { normalizeDutyReductions, PRIMARY_STANDARD_QUOTA } from '../lib/quotaRules.ts';
 

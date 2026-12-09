@@ -1,0 +1,515 @@
+ĐẶC TẢ YÊU CẦU PHẦN MỀM QUẢN LÝ VÀ XẾP THỜI KHÓA BIỂU TRƯỜNG TIỂU HỌC –
+PHIÊN BẢN DÀNH CHO GOOGLE AI STUDIO BUILD
+
+Phiên bản: 2.0 Ngày cập nhật: 06/12/2026 Công cụ hỗ trợ phát triển:
+Google AI Studio – Build Loại sản phẩm: Ứng dụng web full-stack, tối ưu
+cho máy tính Windows Tên dự án đề xuất: TKB Primary Web
+
+==================================================================== 1.
+MỤC ĐÍCH VÀ PHẠM VI
+====================================================================
+
+1.1. Mục tiêu Xây dựng ứng dụng quản lý và tự động xếp thời khóa biểu
+cho trường tiểu học dạy học 2 buổi/ngày, có khả năng: - Quản lý dữ liệu
+nhiều năm học. - Quản lý giáo viên, vai trò kiêm nhiệm, lớp, môn học,
+phòng học. - Quản lý định mức tiết và phân công chuyên môn. - Cấu hình
+lịch học 5 buổi sáng và 4 buổi chiều mỗi tuần. - Tự động xếp thời khóa
+biểu toàn trường. - Kiểm tra xung đột và tối ưu tiết trống giáo viên. -
+Ưu tiên Toán và Tiếng Việt vào buổi sáng. - Khóa tiết, chỉnh sửa thủ
+công, lưu nhiều phương án. - Phê duyệt, phân quyền và lưu nhật ký thao
+tác. - Xuất Excel, PDF và in thời khóa biểu.
+
+1.2. Phạm vi nền tảng - Phát triển ứng dụng web bằng Google AI Studio
+Build. - Giao diện chạy trên trình duyệt Chrome, Edge và các trình duyệt
+hiện đại. - Thiết kế responsive, ưu tiên màn hình máy tính Windows. - Có
+thể cấu hình dạng PWA để người dùng cài biểu tượng ứng dụng trên Windows
+nếu đáp ứng yêu cầu kỹ thuật. - Ứng dụng chính được truy cập qua địa chỉ
+web; không mặc định là chương trình EXE cài độc lập. - Có thể triển khai
+lên Google Cloud Run hoặc môi trường hosting tương thích. - Người dùng
+cần kết nối Internet để truy cập ứng dụng và dữ liệu máy chủ, trừ khi
+xây dựng riêng chế độ offline.
+
+1.3. Nguyên tắc phát triển bằng AI Studio - Dùng AI Studio Build để tạo
+và chỉnh sửa mã nguồn ứng dụng. - Không coi một câu lệnh tạo giao diện
+là hoàn thành phần mềm. - Phải phát triển theo từng phân hệ, kiểm thử dữ
+liệu, nghiệp vụ, thuật toán và bảo mật. - Mã nguồn phải được quản lý
+phiên bản qua GitHub hoặc tải ZIP định kỳ. - Không để dữ liệu thật của
+nhà trường trong mã nguồn hoặc prompt công khai. - Các nghiệp vụ quan
+trọng phải có kiểm thử tự động và kiểm tra thủ công trước khi sử dụng
+chính thức.
+
+==================================================================== 2.
+MÔ HÌNH DẠY HỌC VÀ QUY MÔ NHÀ TRƯỜNG
+====================================================================
+
+2.1. Khung thời gian - 5 buổi sáng/tuần. - 4 buổi chiều/tuần. - Mỗi buổi
+sáng tối đa 4 tiết. - Mỗi buổi chiều tối đa 3 tiết. - Tổng cộng 9
+buổi/tuần. - Tổng số tiết tối đa theo khung là 32 tiết/lớp/tuần. - Không
+bắt buộc lớp phải học đủ số tiết tối đa của từng buổi. - Chỉ xếp số tiết
+theo kế hoạch giáo dục và phân công thực tế. - Cho phép cấu hình cụ thể
+ngày/buổi học, giờ bắt đầu, thời lượng tiết, giờ nghỉ và các buổi
+nghỉ. - Không mặc định buổi chiều thứ Sáu nghỉ.
+
+2.2. Nhân sự đã cung cấp - 28 giáo viên thực tế; đây là số người, không
+phải tổng lượt phân công. - 16 giáo viên chủ nhiệm. - 19 lượt đảm nhiệm
+môn chuyên: Tin học, Tiếng Anh, Giáo dục thể chất, Âm nhạc, Mỹ thuật; có
+người kiêm nhiệm. - Tổng phụ trách Đội có tiết giảng dạy cụ thể. - Phó
+Hiệu trưởng dạy môn Đạo đức. - Cần xác nhận Tổng phụ trách và Phó Hiệu
+trưởng có nằm trong tổng số 28 người hay không. - Mỗi người chỉ có một
+mã giáo viên duy nhất, dù đảm nhiệm nhiều vai trò.
+
+2.3. Nguyên tắc giáo viên - Mỗi giáo viên chỉ chủ nhiệm tối đa một lớp
+trong một năm học. - Một lớp chỉ có một GVCN trong một năm học. - Số
+GVCN, lớp chủ nhiệm và phòng lớp có thể thay đổi theo năm. - Giáo viên
+có thể dạy nhiều môn/lớp theo phân công. - Giáo viên chuyên có thể kiêm
+nhiệm. - Tổng phụ trách được khai báo tiết dạy và các tiết hoạt động Đội
+cố định nếu có. - Phó Hiệu trưởng dạy Đạo đức được xếp như giáo viên có
+phân công; không cần nhập lịch quản lý hành chính trong phạm vi hiện
+tại.
+
+==================================================================== 3.
+CÁC PHÂN HỆ NGHIỆP VỤ
+====================================================================
+
+3.1. Quản lý năm học - Tạo, sửa, chọn năm học. - Sao chép dữ liệu nền từ
+năm trước. - Điều chỉnh giáo viên, lớp, môn, phòng, phân công theo năm
+mới. - Bảo toàn dữ liệu năm cũ. - Khóa năm học đã hoàn tất. - Mỗi dữ
+liệu có phạm vi năm học phù hợp.
+
+3.2. Quản lý giáo viên - Mã giáo viên duy nhất, họ tên, tổ chuyên môn,
+chức vụ, trạng thái. - Vai trò: GVCN, giáo viên bộ môn, Tổng phụ trách,
+Ban giám hiệu hoặc vai trò khác. - Danh sách môn có thể giảng dạy. -
+Định mức và số tiết được phân công. - Thời gian không thể dạy hoặc
+nguyện vọng. - Xem tổng số tiết, TKB cá nhân và tiết trống. - Không tạo
+hồ sơ trùng cho người kiêm nhiệm.
+
+3.3. Quản lý lớp và chủ nhiệm - Khối 1 đến khối 5. - Mã lớp, tên lớp,
+khối, sĩ số, năm học. - GVCN theo năm học. - Phòng học chính theo năm
+học. - Kiểm tra mỗi lớp có tối đa một GVCN và mỗi GVCN tối đa một lớp
+chủ nhiệm.
+
+3.4. Quản lý môn học và định mức - Mã môn, tên môn, loại môn. - Khối áp
+dụng. - Số tiết/tuần theo từng khối và năm học. - Giáo viên hoặc nhóm
+giáo viên có thể phụ trách. - Buổi được phép học: sáng, chiều hoặc cả
+hai. - Ưu tiên buổi sáng/chiều. - Số tiết tối đa trong ngày. - Cho phép
+hoặc không cho phép tiết liên tiếp. - Yêu cầu phòng chuyên biệt. - Quy
+định tiết cuối buổi nếu có. - Không mặc định định mức; nhà trường nhập
+dữ liệu chính thức.
+
+3.5. Phân công chuyên môn Mỗi bản ghi có: - Năm học. - Giáo viên. - Môn
+học. - Lớp. - Số tiết/tuần. - Loại phân công. - Ghi chú. Hệ thống tổng
+hợp: - Tổng tiết theo giáo viên. - Tổng tiết theo môn. - Tổng tiết theo
+lớp. - Tiết thiếu/thừa. - Lớp/môn chưa có giáo viên. - Phân công vượt
+định mức hoặc không phù hợp năng lực.
+
+3.6. Quản lý phòng học - Phòng học chính của lớp. - Phòng chức năng: Tin
+học, Ngoại ngữ, Âm nhạc, Mỹ thuật, sân thể dục, đa năng… - Mã phòng, tên
+phòng, loại phòng, sức chứa, trạng thái. - Mỗi lớp có một phòng chính
+trong năm học. - Phòng lớp có thể thay đổi ở năm học sau. - Môn yêu cầu
+phòng chuyên biệt phải được xếp đúng loại phòng. - Không cho phép trùng
+phòng cùng thời điểm.
+
+3.7. Cấu hình khung thời gian - Cấu hình 9 buổi/tuần. - Tối đa 4 tiết
+sáng và 3 tiết chiều. - Khai báo thứ, buổi, tiết, giờ bắt đầu/kết
+thúc. - Khai báo thời gian nghỉ và buổi không học. - Cho phép mỗi lớp có
+số tiết thực tế ít hơn giới hạn tối đa.
+
+3.8. Ràng buộc và tiết khóa - Ràng buộc theo lớp, giáo viên, môn, phòng
+và hoạt động chung. - Phân loại ràng buộc cứng và mềm. - Trọng số ưu
+tiên có thể cấu hình. - Khóa cứng: thuật toán tuyệt đối không thay
+đổi. - Khóa mềm: chỉ thay đổi khi người có quyền xác nhận. - Lưu người
+khóa, thời điểm, lý do và lịch sử thay đổi.
+
+3.9. Tự động xếp TKB - Kiểm tra đầu vào trước khi chạy. - Giải toàn
+trường đồng thời. - Không xếp từng lớp độc lập rồi ghép. - Tối ưu theo
+thứ tự ưu tiên. - Tạo nhiều phương án khi có thể. - Lưu điểm, cảnh báo,
+dữ liệu đầu vào và cấu hình của mỗi lần chạy.
+
+3.10. Chỉnh sửa và phê duyệt - Xem TKB theo lớp, giáo viên, khối, môn,
+phòng. - Chỉnh sửa thủ công bằng biểu mẫu hoặc thao tác kéo thả nếu giao
+diện hỗ trợ. - Kiểm tra xung đột tức thì. - Không lưu thay đổi vi phạm
+ràng buộc cứng. - Hoàn tác hoặc khôi phục phương án trước. - Trình
+duyệt/phê duyệt TKB. - TKB đã duyệt chỉ người có quyền mới được sửa; mọi
+sửa đổi phải ghi nhật ký.
+
+3.11. Báo cáo và xuất - TKB toàn trường. - TKB từng lớp. - TKB từng giáo
+viên. - TKB theo khối, môn và phòng. - Bảng phân công. - Tổng tiết từng
+giáo viên. - Báo cáo tiết trống. - Báo cáo lỗi và ưu tiên chưa đạt. -
+Xuất XLSX, PDF và in. - Tệp xuất phải có định dạng dễ đọc, đúng tiếng
+Việt, có tiêu đề năm học và thời điểm xuất.
+
+==================================================================== 4.
+RÀNG BUỘC CỨNG – KHÔNG ĐƯỢC VI PHẠM
+====================================================================
+
+HC01. Một giáo viên không dạy hai lớp cùng một tiết. HC02. Một lớp không
+học hai môn cùng một tiết. HC03. Một phòng không phục vụ hai lớp cùng
+một thời điểm. HC04. Đủ số tiết từng môn/lớp theo kế hoạch và phân công.
+HC05. Đúng giáo viên, môn và lớp được phân công. HC06. Không vượt 4 tiết
+mỗi buổi sáng. HC07. Không vượt 3 tiết mỗi buổi chiều. HC08. Chỉ xếp vào
+khung giờ đã cấu hình. HC09. GVCN dạy môn không chuyên tại lớp mình theo
+phân công. HC10. Không thay đổi tiết khóa cứng. HC11. Dùng đúng phòng
+học chính, trừ trường hợp môn cần phòng chuyên biệt. HC12. Không vượt
+sức chứa/khả năng sử dụng phòng. HC13. Tuân thủ giới hạn liên tiếp được
+cấu hình ở mức bắt buộc. HC14. Không tạo tiết ngoài số tiết được phân
+công. HC15. Không để một người trùng lịch giữa các vai trò kiêm nhiệm.
+HC16. Người dùng không có quyền không được sửa dữ liệu hoặc TKB đã
+khóa/duyệt.
+
+==================================================================== 5.
+RÀNG BUỘC MỀM – MỤC TIÊU TỐI ƯU
+====================================================================
+
+SC01. Giảm tiết trống xen giữa các tiết dạy của giáo viên: ưu tiên rất
+cao. SC02. Ưu tiên Toán vào buổi sáng: rất cao. SC03. Ưu tiên Tiếng Việt
+vào buổi sáng: rất cao. SC04. Phân bố môn học hợp lý trong tuần: cao.
+SC05. Hạn chế 3 tiết liên tiếp nếu không cần: cao. SC06. Tôn trọng
+nguyện vọng giáo viên: trung bình hoặc tùy cấu hình. SC07. Hạn chế dồn
+nhiều tiết cùng môn trong ngày. SC08. Tránh tiết cuối buổi với môn được
+chỉ định. SC09. Phân bố tiết dạy tương đối đều trong tuần.
+
+Định nghĩa tiết trống: - Chỉ tính khoảng trống giữa tiết dạy đầu tiên và
+cuối cùng của giáo viên trong cùng buổi. - Không tính trước tiết đầu
+tiên hoặc sau tiết cuối cùng. - Không tính giờ nghỉ trưa hoặc khoảng
+cách giữa các ngày. - Tối ưu tổng tiết trống toàn trường và cung cấp
+thống kê theo giáo viên.
+
+Quy tắc tiết liên tiếp: - Cho phép 2 tiết cùng môn liên tiếp nếu cấu
+hình cho phép. - Giáo viên chuyên có thể dạy 2 hoặc 3 tiết liên tiếp tùy
+môn/người. - Giới hạn được cấu hình riêng theo giáo viên và môn. - Hạn
+chế 3 tiết liên tiếp nếu không cần thiết.
+
+Toán và Tiếng Việt: - Ưu tiên buổi sáng, không phải ràng buộc cứng tuyệt
+đối. - Có thể chuyển sang chiều nếu cần để tạo phương án hợp lệ. - Báo
+cáo rõ số tiết không xếp được buổi sáng và nguyên nhân.
+
+==================================================================== 6.
+TRẠNG THÁI KẾT QUẢ XẾP
+====================================================================
+
+Kết quả phải thuộc một trong ba trạng thái:
+
+1.  THÀNH CÔNG/TỐT:
+
+-   Thỏa mãn toàn bộ ràng buộc cứng.
+-   Các ưu tiên mềm được đáp ứng tốt.
+
+2.  HỢP LỆ NHƯNG CHƯA TỐI ƯU:
+
+-   Không vi phạm ràng buộc cứng.
+-   Một số ưu tiên mềm chưa đạt.
+-   Hiển thị danh sách, mức độ và tác động của từng ưu tiên chưa đạt.
+
+3.  KHÔNG THỂ XẾP:
+
+-   Có dữ liệu đầu vào mâu thuẫn hoặc không đủ khung giờ khả dụng.
+-   Nêu rõ giáo viên, lớp, môn, phòng hoặc điều kiện gây xung đột.
+-   Ví dụ: giáo viên được phân công 22 tiết nhưng chỉ còn 19 khung giờ
+    khả dụng.
+-   Không được âm thầm bỏ tiết hoặc tự ý thay đổi phân công.
+
+Không cam kết thuật toán luôn giải thích hoàn hảo mọi tổ hợp mâu thuẫn
+phức tạp. Cần có bước kiểm tra dữ liệu trước, chẩn đoán các xung đột phổ
+biến và cung cấp thông tin kỹ thuật/log khi cần.
+
+==================================================================== 7.
+KIẾN TRÚC KỸ THUẬT ĐỀ XUẤT CHO GOOGLE AI STUDIO
+====================================================================
+
+7.1. Tổng quan kiến trúc Ứng dụng gồm các phần: A. Frontend: giao diện
+người dùng chạy trong trình duyệt. B. Backend API: xử lý nghiệp vụ, xác
+thực quyền, đọc/ghi dữ liệu. C. Database: lưu dữ liệu lâu dài. D. Solver
+service: dịch vụ chuyên giải bài toán xếp TKB. E. Storage: lưu tệp
+nhập/xuất, bản sao lưu và báo cáo.
+
+7.2. Công nghệ đề xuất - Công cụ tạo mã: Google AI Studio Build. -
+Frontend: React + TypeScript. - Giao diện: thư viện component hiện đại,
+responsive, hỗ trợ tiếng Việt. - Backend ứng dụng: Node.js +
+TypeScript. - Cơ sở dữ liệu: PostgreSQL là lựa chọn khuyến nghị cho dữ
+liệu quan hệ và kiểm soát toàn vẹn. - Xác thực: Firebase Authentication
+hoặc giải pháp xác thực tương đương. - Phân quyền: role-based access
+control (RBAC), kiểm tra quyền ở backend. - Solver: Python + Google
+OR-Tools CP-SAT. - Solver service: API riêng chạy bằng Python trên Cloud
+Run hoặc dịch vụ tương thích. - Xuất Excel: thư viện JavaScript phía
+server hoặc dịch vụ xuất chuyên biệt. - Xuất PDF: thư viện PDF phía
+server. - Triển khai: Google Cloud Run. - Quản lý mã nguồn: GitHub. -
+Kiểm thử: unit test, integration test và kiểm thử giao diện.
+
+7.3. Lưu ý quan trọng về OR-Tools Google AI Studio tạo ứng dụng web với
+frontend React và backend Node.js. OR-Tools CP-SAT có thể được triển
+khai bằng Python service riêng để tránh cố nhồi solver vào frontend hoặc
+phần backend không phù hợp. Luồng xử lý: 1. Backend nhận yêu cầu xếp
+TKB. 2. Backend kiểm tra quyền và dữ liệu đầu vào. 3. Backend gửi dữ
+liệu chuẩn hóa đến Solver API. 4. Solver Python/OR-Tools tìm phương án.
+5. Solver trả kết quả và chẩn đoán. 6. Backend kiểm tra lại kết quả, lưu
+phiên xếp và trả về giao diện. Không chạy thuật toán nặng trực tiếp
+trong trình duyệt. Nếu chọn thư viện solver khác bằng JavaScript, phải
+chứng minh đáp ứng được các ràng buộc và hiệu năng trước khi thay
+OR-Tools.
+
+7.4. Cơ sở dữ liệu Khuyến nghị PostgreSQL vì dữ liệu có nhiều quan hệ: -
+Giáo viên – vai trò – phân công. - Lớp – năm học – GVCN – phòng. - Môn –
+định mức – lớp. - Giáo viên – môn – lớp – số tiết. - Tiết học – phòng –
+giáo viên. - Phiên xếp – kết quả – lịch sử. Có thể dùng Firestore nếu
+thiết kế dữ liệu và truy vấn phù hợp, nhưng phải đánh giá kỹ việc bảo
+đảm quan hệ, giao dịch và báo cáo tổng hợp. Không chọn Firestore chỉ vì
+công cụ tự động đề xuất. Không dùng localStorage làm nơi lưu dữ liệu
+chính thức.
+
+7.5. Lưu trữ và sao lưu - Cơ sở dữ liệu máy chủ là nguồn dữ liệu
+chính. - Có cơ chế sao lưu tự động và phục hồi. - Có thể xuất bản sao
+lưu dữ liệu theo năm học. - Phân quyền truy cập tệp. - Không lưu API key
+hoặc mật khẩu trong mã frontend. - Không đưa thông tin đăng nhập vào
+file Excel xuất cho người dùng.
+
+7.6. Bảo mật - Đăng nhập người dùng. - Phân quyền theo vai trò. - Kiểm
+tra quyền tại backend, không chỉ ẩn nút trên giao diện. - Mã hóa kết nối
+HTTPS. - Bảo vệ API và kiểm tra dữ liệu đầu vào. - Ghi nhật ký đăng
+nhập, thay đổi phân công, chỉnh sửa TKB, phê duyệt và xuất dữ liệu. -
+Quản lý secrets trong môi trường máy chủ. - Có cơ chế sao lưu, phục hồi
+và xử lý khi người dùng mất quyền truy cập. - Hạn chế dữ liệu cá nhân
+được thu thập; chỉ lưu thông tin cần cho nghiệp vụ.
+
+==================================================================== 8.
+CÁC VAI TRÒ VÀ PHÂN QUYỀN NGƯỜI DÙNG
+====================================================================
+
+1.  Quản trị hệ thống:
+
+-   Quản lý cấu hình, tài khoản và phân quyền.
+-   Quản lý kết nối và thiết lập hệ thống.
+
+2.  Hiệu trưởng:
+
+-   Xem toàn trường.
+-   Phê duyệt TKB.
+-   Quản lý theo quyền được cấp.
+
+3.  Phó Hiệu trưởng:
+
+-   Quản lý chuyên môn.
+-   Kiểm tra và phê duyệt theo phân quyền.
+
+4.  Người xếp TKB:
+
+-   Nhập dữ liệu.
+-   Kiểm tra dữ liệu.
+-   Chạy thuật toán.
+-   Chỉnh sửa và trình duyệt.
+
+5.  Tổ trưởng chuyên môn:
+
+-   Xem, kiểm tra dữ liệu và TKB thuộc phạm vi tổ.
+
+6.  Giáo viên:
+
+-   Xem TKB cá nhân và thông tin được phép.
+-   Không tự ý chỉnh sửa TKB đã duyệt.
+
+==================================================================== 9.
+MÔ HÌNH DỮ LIỆU ĐỀ XUẤT
+====================================================================
+
+Các thực thể/bảng chính: 1. SCHOOL_YEARS – năm học. 2. USERS – tài
+khoản. 3. ROLES – vai trò người dùng. 4. USER_ROLES – phân quyền. 5.
+TEACHERS – hồ sơ giáo viên. 6. TEACHER_ASSIGNMENTS – vai trò/năng lực
+theo năm. 7. CLASSES – lớp theo năm học. 8. HOMEROOM_ASSIGNMENTS – phân
+công chủ nhiệm. 9. ROOMS – danh mục phòng. 10. CLASS_ROOM_ASSIGNMENTS –
+phòng chính của lớp theo năm. 11. SUBJECTS – môn học. 12.
+SUBJECT_REQUIREMENTS – định mức môn theo khối/năm. 13.
+TEACHING_ASSIGNMENTS – phân công giáo viên/môn/lớp/số tiết. 14.
+TIME_SLOTS – ngày, buổi, tiết và thời gian. 15. CONSTRAINTS – ràng buộc.
+16. CONSECUTIVE_LIMITS – giới hạn tiết liên tiếp. 17. LOCKED_SLOTS –
+tiết khóa. 18. TIMETABLE_RUNS – phiên chạy thuật toán. 19.
+TIMETABLE_ENTRIES – các tiết trong TKB. 20. APPROVALS – trạng thái và
+lịch sử phê duyệt. 21. AUDIT_LOGS – nhật ký thao tác. 22. FILES/EXPORTS
+– thông tin tệp nhập, xuất và lưu trữ.
+
+Mọi dữ liệu liên quan phải có khóa chính, khóa ngoại, quy tắc toàn vẹn
+và phạm vi năm học. Không xóa dữ liệu lịch sử khi chuyển năm học.
+
+==================================================================== 10.
+GIAO DIỆN ỨNG DỤNG
+====================================================================
+
+Giao diện ưu tiên máy tính: - Thanh điều hướng bên trái. - Khu vực làm
+việc chính. - Bộ lọc năm học, khối, lớp, giáo viên. - Bảng dữ liệu có
+tìm kiếm, sắp xếp và phân trang. - Lưới TKB theo tuần, ngày, buổi và
+tiết. - Màu sắc phân biệt môn học nhưng vẫn dễ in trắng đen. - Hỗ trợ
+tiếng Việt có dấu. - Có thông báo lỗi rõ ràng, không chỉ hiển thị mã
+lỗi. - Có xác nhận trước thao tác xóa, khóa, phê duyệt hoặc ghi đè.
+
+Các màn hình: 1. Dashboard. 2. Năm học. 3. Giáo viên. 4. Lớp và GVCN. 5.
+Môn học và định mức. 6. Phân công chuyên môn. 7. Phòng học. 8. Khung
+thời gian. 9. Ràng buộc. 10. Tiết khóa. 11. Kiểm tra dữ liệu. 12. Tự
+động xếp TKB. 13. Xem/chỉnh sửa TKB. 14. Phê duyệt. 15. Báo cáo và xuất
+tệp. 16. Tài khoản và phân quyền. 17. Nhật ký hệ thống.
+
+==================================================================== 11.
+NHẬP VÀ XUẤT DỮ LIỆU
+====================================================================
+
+Nhập: - Hỗ trợ nhập từ các mẫu Excel thống nhất. - Có màn hình xem trước
+trước khi ghi dữ liệu. - Kiểm tra mã trùng, dữ liệu thiếu, sai kiểu và
+quan hệ không hợp lệ. - Báo lỗi theo dòng/cột. - Cho phép tải báo cáo
+lỗi để sửa. - Không tự động ghi đè dữ liệu hợp lệ khi tệp nhập có lỗi
+nghiêm trọng. - Có thể nhập dữ liệu mẫu để thử nghiệm, nhưng phải phân
+biệt rõ dữ liệu mẫu và dữ liệu thật.
+
+Xuất: - XLSX: TKB, phân công, giáo viên, lớp, phòng, báo cáo. - PDF: TKB
+theo lớp, giáo viên, toàn trường và báo cáo. - Hỗ trợ in trực tiếp từ
+trình duyệt. - Tệp xuất có tên, năm học, ngày xuất và phiên bản phương
+án. - Kiểm tra tiếng Việt, ngắt trang, độ rộng cột và định dạng trước
+khi nghiệm thu.
+
+Bộ biểu mẫu Excel đầu vào: 01_DanhSach_GiaoVien.xlsx
+02_DanhSach_Lop.xlsx 03_DanhSach_MonHoc.xlsx 04_DinhMuc_TietHoc.xlsx
+05_PhanCong_ChuyenMon.xlsx 06_PhanCong_ChuNhiem.xlsx
+07_DanhSach_PhongHoc.xlsx 08_Khung_ThoiGian.xlsx 09_RangBuoc_XepTKB.xlsx
+10_Tiet_Khoa.xlsx
+
+==================================================================== 12.
+TIÊU CHÍ NGHIỆM THU
+====================================================================
+
+12.1. Dữ liệu - Quản lý nhiều năm học. - Một người chỉ có một hồ sơ giáo
+viên. - Quản lý vai trò kiêm nhiệm. - Mỗi giáo viên tối đa một lớp chủ
+nhiệm/năm. - Dữ liệu năm cũ được bảo toàn. - Nhập Excel có kiểm tra lỗi.
+
+12.2. Thuật toán - Xếp đồng thời toàn trường. - Không trùng giáo viên,
+lớp, phòng. - Đủ số tiết theo phân công. - Không vi phạm khung giờ và
+tiết khóa cứng. - Đúng phòng học. - Tối ưu tiết trống. - Ưu tiên Toán và
+Tiếng Việt buổi sáng. - Báo cáo rõ ưu tiên chưa đạt. - Có trạng thái
+không thể xếp và thông tin chẩn đoán.
+
+12.3. Ứng dụng web - Chạy trên Chrome và Edge ở Windows. - Giao diện
+tiếng Việt. - Đăng nhập và phân quyền đúng. - Nhiều người dùng không ghi
+đè dữ liệu của nhau. - Có sao lưu và phục hồi. - Có nhật ký thao tác. -
+Xuất Excel/PDF chính xác. - Có thể triển khai và truy cập bằng URL. -
+Nếu yêu cầu PWA, kiểm thử cài đặt và cập nhật trên Windows.
+
+12.4. Kiểm thử quy mô Dùng dữ liệu thực tế: - 28 giáo viên. - 16 GVCN. -
+19 lượt vai trò/môn chuyên, có kiêm nhiệm. - Tổng phụ trách có tiết
+giảng dạy. - Phó Hiệu trưởng dạy Đạo đức. - Danh sách lớp 5 khối. - Định
+mức, phân công, phòng, khung giờ và tiết khóa. Không thể kết luận tính
+khả thi chỉ từ số lượng giáo viên; cần dữ liệu lớp và phân công chi
+tiết.
+
+==================================================================== 13.
+LỘ TRÌNH PHÁT TRIỂN TRONG GOOGLE AI STUDIO
+====================================================================
+
+Giai đoạn 1 – Chốt dữ liệu và thiết kế: - Hoàn thiện biểu mẫu Excel. -
+Xác nhận các quy tắc nghiệp vụ. - Thiết kế sơ đồ cơ sở dữ liệu. - Thiết
+kế giao diện mẫu và luồng sử dụng.
+
+Giai đoạn 2 – Dựng khung ứng dụng: - Tạo dự án web trong AI Studio
+Build. - Tạo frontend React/TypeScript. - Tạo backend Node.js. - Tạo
+đăng nhập và phân quyền. - Kết nối cơ sở dữ liệu. - Tạo dashboard và
+menu.
+
+Giai đoạn 3 – Quản lý dữ liệu: - Năm học, giáo viên, lớp, môn, phòng. -
+Định mức và phân công. - Nhập/xuất Excel. - Kiểm tra dữ liệu.
+
+Giai đoạn 4 – Solver: - Xây dựng Python OR-Tools service. - Tạo API giao
+tiếp backend/solver. - Mô hình hóa ràng buộc cứng và mềm. - Chạy thử dữ
+liệu mẫu. - Đo hiệu năng và độ chính xác. - Tạo báo cáo lỗi/không khả
+thi.
+
+Giai đoạn 5 – TKB và phê duyệt: - Hiển thị TKB theo nhiều góc nhìn. -
+Chỉnh sửa thủ công. - Khóa tiết. - So sánh phương án. - Phê duyệt và
+nhật ký.
+
+Giai đoạn 6 – Kiểm thử và triển khai: - Kiểm thử toàn bộ nghiệp vụ. -
+Kiểm thử nhiều tài khoản cùng lúc. - Kiểm thử bảo mật và phân quyền. -
+Kiểm thử sao lưu/phục hồi. - Xuất Excel/PDF. - Đồng bộ mã nguồn
+GitHub. - Xuất ZIP để lưu trữ. - Triển khai Cloud Run hoặc môi trường
+phù hợp. - Hướng dẫn sử dụng và bàn giao.
+
+==================================================================== 14.
+CÁC YÊU CẦU PHẢI XÁC NHẬN TRƯỚC KHI LẬP TRÌNH
+====================================================================
+
+1.  Danh sách 28 giáo viên và mã duy nhất.
+2.  Tổng phụ trách và Phó Hiệu trưởng có nằm trong 28 người không.
+3.  Danh sách lớp từng khối.
+4.  GVCN và phòng chính từng lớp.
+5.  Danh sách môn theo từng khối.
+6.  Số tiết từng môn/lớp/tuần.
+7.  Phân công giáo viên/môn/lớp/số tiết.
+8.  Danh sách phòng học và phòng chức năng.
+9.  Khung giờ cụ thể của 9 buổi.
+10. Thời gian không thể dạy và nguyện vọng giáo viên.
+11. Giới hạn tiết liên tiếp theo giáo viên/môn.
+12. Tiết cố định, hoạt động Đội và các ràng buộc đặc thù.
+13. Số người dùng dự kiến và nhóm quyền.
+14. Ứng dụng chỉ dùng nội bộ hay cần truy cập từ ngoài trường.
+15. Nhà trường có yêu cầu hoạt động khi mất Internet hay không.
+16. Ai chịu trách nhiệm quản trị tài khoản, dữ liệu và sao lưu.
+
+==================================================================== 15.
+CÁC LƯU Ý QUAN TRỌNG KHI DÙNG AI STUDIO
+====================================================================
+
+-   AI Studio là công cụ hỗ trợ tạo mã và phát triển ứng dụng; không
+    thay thế việc kiểm thử nghiệp vụ.
+-   Không yêu cầu AI tạo toàn bộ hệ thống phức tạp trong một lần rồi đưa
+    vào sử dụng ngay.
+-   Chia yêu cầu thành từng giai đoạn và yêu cầu AI báo rõ tệp đã sửa,
+    chức năng đã hoàn thành và cách kiểm thử.
+-   Trước khi yêu cầu thay đổi lớn, tạo bản sao hoặc commit GitHub.
+-   Không để AI tự ý thay đổi cấu trúc dữ liệu làm mất dữ liệu đã nhập.
+-   Mọi thay đổi schema cần có migration và phương án quay lui.
+-   Không dùng dữ liệu học sinh/giáo viên thật để thử nghiệm nếu chưa có
+    biện pháp bảo vệ phù hợp.
+-   Không công khai URL ứng dụng có dữ liệu nội bộ nếu chưa cấu hình
+    đăng nhập và phân quyền.
+-   Phải kiểm tra chi phí dịch vụ lưu trữ, cơ sở dữ liệu, Cloud Run và
+    lưu lượng sử dụng trước khi triển khai chính thức.
+-   Cần có tài liệu hướng dẫn sao lưu và phục hồi; không phụ thuộc duy
+    nhất vào dự án AI Studio.
+
+==================================================================== 16.
+KẾT LUẬN VÀ ĐỊNH HƯỚNG
+====================================================================
+
+Phiên bản 2.0 chuyển định hướng từ phần mềm Windows desktop sang ứng
+dụng web full-stack được phát triển với Google AI Studio Build.
+
+Các nguyên tắc nghiệp vụ xếp TKB của phiên bản 1.1 được giữ lại: 1. 5
+buổi sáng và 4 buổi chiều. 2. Sáng tối đa 4 tiết, chiều tối đa 3 tiết.
+3. Quản lý 28 giáo viên thực tế, 16 GVCN và 19 lượt vai trò chuyên có
+kiêm nhiệm. 4. Quản lý Tổng phụ trách, Phó Hiệu trưởng và các vai trò
+bằng một mã giáo viên duy nhất. 5. Mỗi lớp có phòng chính theo năm học;
+phòng có thể thay đổi ở năm sau. 6. Không trùng giáo viên, lớp, phòng.
+7. Đủ số tiết theo phân công. 8. Tối ưu tiết trống giáo viên ở mức ưu
+tiên rất cao. 9. Ưu tiên Toán và Tiếng Việt vào buổi sáng. 10. Cho phép
+khóa tiết, chỉnh sửa, phê duyệt, lưu lịch sử và xuất báo cáo.
+
+Thay đổi kỹ thuật chủ yếu: - Từ Python/PySide6 desktop sang
+React/TypeScript web frontend và Node.js backend. - Từ SQLite cục bộ
+sang cơ sở dữ liệu máy chủ; ưu tiên PostgreSQL. - Giữ OR-Tools CP-SAT
+nhưng triển khai thành Python solver service riêng. - Từ đóng gói EXE
+bằng PyInstaller sang triển khai web trên Cloud Run hoặc môi trường
+tương thích. - Bổ sung đăng nhập, phân quyền nhiều người dùng, nhật ký,
+sao lưu và bảo mật. - Có thể bổ sung PWA để cài biểu tượng trên Windows,
+nhưng không đồng nghĩa với phần mềm EXE chạy độc lập.
+
+Đề nghị triển khai theo thứ tự: 1. Hoàn thiện và xác nhận biểu mẫu dữ
+liệu. 2. Dựng khung ứng dụng và cơ sở dữ liệu. 3. Hoàn thành các phân hệ
+quản lý dữ liệu. 4. Xây dựng và kiểm thử solver. 5. Tích hợp hiển thị,
+chỉnh sửa, phê duyệt và báo cáo. 6. Kiểm thử bằng dữ liệu thật đã được
+chuẩn hóa. 7. Triển khai chính thức sau khi nghiệm thu bảo mật, sao lưu
+và nghiệp vụ.
+
+==================================================================== TÀI
+LIỆU THAM KHẢO KỸ THUẬT
+====================================================================
+
+1.  Google AI Studio – Build apps:
+    https://ai.google.dev/gemini-api/docs/aistudio-build-mode
+
+2.  Google AI Studio: https://aistudio.google.com/apps
+
+Ghi chú: Khả năng, giao diện, giới hạn và giá dịch vụ của Google có thể
+thay đổi. Cần kiểm tra tài liệu chính thức tại thời điểm triển khai.
