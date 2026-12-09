@@ -164,304 +164,6 @@ export function getSolutionForIssue(issue: {
       if (msg.includes('trùng 2 lớp')) {
         return 'Vào mục "Tiết khóa cứng" hoặc kiểm tra phân công của giáo viên này để gỡ trùng lịch tại cùng một tiết học.';
       }
-
-    // Deterministic greedy GVBM polishing pass (strictly reduces computeObjective via Move B & Move C)
-    const byClassMutable = new Map<number, number[]>();
-    for (const mIdx of mutableIndices) {
-      const cid = entries[mIdx].classId;
-      const arr = byClassMutable.get(cid) || [];
-      arr.push(mIdx);
-      byClassMutable.set(cid, arr);
-    }
-    const byTeacherMutable = new Map<number, number[]>();
-    for (const gIdx of mutableGvbmIndices) {
-      const tid = entries[gIdx].teacherId;
-      const arr = byTeacherMutable.get(tid) || [];
-      arr.push(gIdx);
-      byTeacherMutable.set(tid, arr);
-    }
-
-    for (let sweep = 0; sweep < 2; sweep++) {
-      let improved = false;
-      for (const idxA of mutableGvbmIndices) {
-        const a = entries[idxA];
-        const sameClass = byClassMutable.get(a.classId) || [];
-        for (const idxB of sameClass) {
-          if (idxB === idxA) continue;
-          const b = entries[idxB];
-          const slA = slotMap.get(a.timeSlotId);
-          const slB = slotMap.get(b.timeSlotId);
-          if (!slA || !slB) continue;
-          if (!isSlotBasicValid(a.classId, a.teacherId, a.subjectId, slB)) continue;
-          if (!isSlotBasicValid(b.classId, b.teacherId, b.subjectId, slA)) continue;
-          if (a.teacherId !== b.teacherId) {
-            if (violatesTeacherLoadLimits(a.teacherId, slB, slA)) continue;
-            if (violatesTeacherLoadLimits(b.teacherId, slA, slB)) continue;
-          }
-          const tOccAtB = teacherBusy.get(`${a.teacherId}:${slB.id}`);
-          if (tOccAtB !== undefined && tOccAtB !== idxB) continue;
-          const tOccAtA = teacherBusy.get(`${b.teacherId}:${slA.id}`);
-          if (tOccAtA !== undefined && tOccAtA !== idxA) continue;
-
-          const oldSlotA = a.timeSlotId;
-          const oldRoomA = a.roomId;
-          const oldSlotB = b.timeSlotId;
-          const oldRoomB = b.roomId;
-          teacherBusy.delete(`${a.teacherId}:${oldSlotA}`);
-          classBusy.delete(`${a.classId}:${oldSlotA}`);
-          if (oldRoomA) roomBusy.delete(`${oldRoomA}:${oldSlotA}`);
-          teacherBusy.delete(`${b.teacherId}:${oldSlotB}`);
-          classBusy.delete(`${b.classId}:${oldSlotB}`);
-          if (oldRoomB) roomBusy.delete(`${oldRoomB}:${oldSlotB}`);
-
-          const newRoomA = pickFreeRoom(a.classId, a.subjectId, oldSlotB, roomBusy);
-          if (newRoomA !== undefined && newRoomA !== null) {
-            roomBusy.set(`${newRoomA}:${oldSlotB}`, idxA);
-          }
-          const newRoomB =
-            newRoomA !== undefined ? pickFreeRoom(b.classId, b.subjectId, oldSlotA, roomBusy) : undefined;
-
-          if (newRoomA !== undefined && newRoomB !== undefined) {
-            a.timeSlotId = oldSlotB;
-            a.roomId = newRoomA;
-            b.timeSlotId = oldSlotA;
-            b.roomId = newRoomB;
-            teacherBusy.set(`${a.teacherId}:${oldSlotB}`, idxA);
-            classBusy.set(`${a.classId}:${oldSlotB}`, idxA);
-            teacherBusy.set(`${b.teacherId}:${oldSlotA}`, idxB);
-            classBusy.set(`${b.classId}:${oldSlotA}`, idxB);
-            if (newRoomB) roomBusy.set(`${newRoomB}:${oldSlotA}`, idxB);
-            if (slA.dayOfWeek !== slB.dayOfWeek || slA.session !== slB.session) {
-              adjustTeacherLoad(a.teacherId, slA, -1);
-              adjustTeacherLoad(a.teacherId, slB, 1);
-              adjustTeacherLoad(b.teacherId, slB, -1);
-              adjustTeacherLoad(b.teacherId, slA, 1);
-            }
-            adjustClassTracking(a.classId, a.subjectId, slA, -1);
-            adjustClassTracking(a.classId, a.subjectId, slB, 1);
-            adjustClassTracking(b.classId, b.subjectId, slB, -1);
-            adjustClassTracking(b.classId, b.subjectId, slA, 1);
-
-            const newObj = computeObjective();
-            if (newObj < currentObj - 0.5) {
-              currentObj = newObj;
-              improved = true;
-              break;
-            }
-            teacherBusy.delete(`${a.teacherId}:${oldSlotB}`);
-            classBusy.delete(`${a.classId}:${oldSlotB}`);
-            if (newRoomA) roomBusy.delete(`${newRoomA}:${oldSlotB}`);
-            teacherBusy.delete(`${b.teacherId}:${oldSlotA}`);
-            classBusy.delete(`${b.classId}:${oldSlotA}`);
-            if (newRoomB) roomBusy.delete(`${newRoomB}:${oldSlotA}`);
-            if (slA.dayOfWeek !== slB.dayOfWeek || slA.session !== slB.session) {
-              adjustTeacherLoad(a.teacherId, slB, -1);
-              adjustTeacherLoad(a.teacherId, slA, 1);
-              adjustTeacherLoad(b.teacherId, slA, -1);
-              adjustTeacherLoad(b.teacherId, slB, 1);
-            }
-            adjustClassTracking(a.classId, a.subjectId, slB, -1);
-            adjustClassTracking(a.classId, a.subjectId, slA, 1);
-            adjustClassTracking(b.classId, b.subjectId, slA, -1);
-            adjustClassTracking(b.classId, b.subjectId, slB, 1);
-            a.timeSlotId = oldSlotA;
-            a.roomId = oldRoomA;
-            b.timeSlotId = oldSlotB;
-            b.roomId = oldRoomB;
-            teacherBusy.set(`${a.teacherId}:${oldSlotA}`, idxA);
-            classBusy.set(`${a.classId}:${oldSlotA}`, idxA);
-            if (oldRoomA) roomBusy.set(`${oldRoomA}:${oldSlotA}`, idxA);
-            teacherBusy.set(`${b.teacherId}:${oldSlotB}`, idxB);
-            classBusy.set(`${b.classId}:${oldSlotB}`, idxB);
-            if (oldRoomB) roomBusy.set(`${oldRoomB}:${oldSlotB}`, idxB);
-          } else {
-            if (newRoomA) roomBusy.delete(`${newRoomA}:${oldSlotB}`);
-            teacherBusy.set(`${a.teacherId}:${oldSlotA}`, idxA);
-            classBusy.set(`${a.classId}:${oldSlotA}`, idxA);
-            if (oldRoomA) roomBusy.set(`${oldRoomA}:${oldSlotA}`, idxA);
-            teacherBusy.set(`${b.teacherId}:${oldSlotB}`, idxB);
-            classBusy.set(`${b.classId}:${oldSlotB}`, idxB);
-            if (oldRoomB) roomBusy.set(`${oldRoomB}:${oldSlotB}`, idxB);
-          }
-        }
-      }
-
-      for (const idx1 of mutableGvbmIndices) {
-        const e1 = entries[idx1];
-        const peers = byTeacherMutable.get(e1.teacherId) || [];
-        for (const idx2 of peers) {
-          if (idx2 <= idx1) continue;
-          const e2 = entries[idx2];
-          if (e2.classId === e1.classId || e2.timeSlotId === e1.timeSlotId) continue;
-          const sl1 = slotMap.get(e1.timeSlotId);
-          const sl2 = slotMap.get(e2.timeSlotId);
-          if (!sl1 || !sl2) continue;
-          if (sl1.dayOfWeek === sl2.dayOfWeek && sl1.session === sl2.session) continue;
-
-          const x1Idx = classBusy.get(`${e1.classId}:${sl2.id}`);
-          const x2Idx = classBusy.get(`${e2.classId}:${sl1.id}`);
-          if (
-            x1Idx === undefined ||
-            x2Idx === undefined ||
-            !mutableSet.has(x1Idx) ||
-            !mutableSet.has(x2Idx)
-          ) {
-            continue;
-          }
-          const x1 = entries[x1Idx];
-          const x2 = entries[x2Idx];
-          if (x1.teacherId === e1.teacherId || x2.teacherId === e1.teacherId) continue;
-
-          if (!isSlotBasicValid(e1.classId, e1.teacherId, e1.subjectId, sl2)) continue;
-          if (!isSlotBasicValid(e2.classId, e2.teacherId, e2.subjectId, sl1)) continue;
-          if (!isSlotBasicValid(x1.classId, x1.teacherId, x1.subjectId, sl1)) continue;
-          if (!isSlotBasicValid(x2.classId, x2.teacherId, x2.subjectId, sl2)) continue;
-          if (x1.teacherId !== x2.teacherId) {
-            if (violatesTeacherLoadLimits(x1.teacherId, sl1, sl2)) continue;
-            if (violatesTeacherLoadLimits(x2.teacherId, sl2, sl1)) continue;
-          }
-          const occX1 = teacherBusy.get(`${x1.teacherId}:${sl1.id}`);
-          if (occX1 !== undefined && occX1 !== x2Idx) continue;
-          const occX2 = teacherBusy.get(`${x2.teacherId}:${sl2.id}`);
-          if (occX2 !== undefined && occX2 !== x1Idx) continue;
-
-          const oldSlot1 = sl1.id;
-          const oldSlot2 = sl2.id;
-          const oldRoomE1 = e1.roomId;
-          const oldRoomE2 = e2.roomId;
-          const oldRoomX1 = x1.roomId;
-          const oldRoomX2 = x2.roomId;
-
-          teacherBusy.delete(`${e1.teacherId}:${oldSlot1}`);
-          classBusy.delete(`${e1.classId}:${oldSlot1}`);
-          if (oldRoomE1) roomBusy.delete(`${oldRoomE1}:${oldSlot1}`);
-          teacherBusy.delete(`${e2.teacherId}:${oldSlot2}`);
-          classBusy.delete(`${e2.classId}:${oldSlot2}`);
-          if (oldRoomE2) roomBusy.delete(`${oldRoomE2}:${oldSlot2}`);
-          teacherBusy.delete(`${x1.teacherId}:${oldSlot2}`);
-          classBusy.delete(`${x1.classId}:${oldSlot2}`);
-          if (oldRoomX1) roomBusy.delete(`${oldRoomX1}:${oldSlot2}`);
-          teacherBusy.delete(`${x2.teacherId}:${oldSlot1}`);
-          classBusy.delete(`${x2.classId}:${oldSlot1}`);
-          if (oldRoomX2) roomBusy.delete(`${oldRoomX2}:${oldSlot1}`);
-
-          let okRooms = true;
-          const newRoomE1 = pickFreeRoom(e1.classId, e1.subjectId, oldSlot2, roomBusy);
-          if (newRoomE1 === undefined) okRooms = false;
-          else if (newRoomE1) roomBusy.set(`${newRoomE1}:${oldSlot2}`, idx1);
-          const newRoomE2 = okRooms ? pickFreeRoom(e2.classId, e2.subjectId, oldSlot1, roomBusy) : undefined;
-          if (newRoomE2 === undefined) okRooms = false;
-          else if (newRoomE2) roomBusy.set(`${newRoomE2}:${oldSlot1}`, idx2);
-          const newRoomX1 = okRooms ? pickFreeRoom(x1.classId, x1.subjectId, oldSlot1, roomBusy) : undefined;
-          if (newRoomX1 === undefined) okRooms = false;
-          else if (newRoomX1) roomBusy.set(`${newRoomX1}:${oldSlot1}`, x1Idx);
-          const newRoomX2 = okRooms ? pickFreeRoom(x2.classId, x2.subjectId, oldSlot2, roomBusy) : undefined;
-          if (newRoomX2 === undefined) okRooms = false;
-          else if (newRoomX2) roomBusy.set(`${newRoomX2}:${oldSlot2}`, x2Idx);
-
-          if (okRooms) {
-            e1.timeSlotId = oldSlot2;
-            e1.roomId = newRoomE1!;
-            e2.timeSlotId = oldSlot1;
-            e2.roomId = newRoomE2!;
-            x1.timeSlotId = oldSlot1;
-            x1.roomId = newRoomX1!;
-            x2.timeSlotId = oldSlot2;
-            x2.roomId = newRoomX2!;
-            teacherBusy.set(`${e1.teacherId}:${oldSlot2}`, idx1);
-            classBusy.set(`${e1.classId}:${oldSlot2}`, idx1);
-            teacherBusy.set(`${e2.teacherId}:${oldSlot1}`, idx2);
-            classBusy.set(`${e2.classId}:${oldSlot1}`, idx2);
-            teacherBusy.set(`${x1.teacherId}:${oldSlot1}`, x1Idx);
-            classBusy.set(`${x1.classId}:${oldSlot1}`, x1Idx);
-            teacherBusy.set(`${x2.teacherId}:${oldSlot2}`, x2Idx);
-            classBusy.set(`${x2.classId}:${oldSlot2}`, x2Idx);
-
-            adjustTeacherLoad(x1.teacherId, sl2, -1);
-            adjustTeacherLoad(x1.teacherId, sl1, 1);
-            adjustTeacherLoad(x2.teacherId, sl1, -1);
-            adjustTeacherLoad(x2.teacherId, sl2, 1);
-            adjustClassTracking(e1.classId, e1.subjectId, sl1, -1);
-            adjustClassTracking(e1.classId, e1.subjectId, sl2, 1);
-            adjustClassTracking(e2.classId, e2.subjectId, sl2, -1);
-            adjustClassTracking(e2.classId, e2.subjectId, sl1, 1);
-            adjustClassTracking(x1.classId, x1.subjectId, sl2, -1);
-            adjustClassTracking(x1.classId, x1.subjectId, sl1, 1);
-            adjustClassTracking(x2.classId, x2.subjectId, sl1, -1);
-            adjustClassTracking(x2.classId, x2.subjectId, sl2, 1);
-
-            const newObj = computeObjective();
-            if (newObj < currentObj - 0.5) {
-              currentObj = newObj;
-              improved = true;
-              break;
-            }
-            teacherBusy.delete(`${e1.teacherId}:${oldSlot2}`);
-            classBusy.delete(`${e1.classId}:${oldSlot2}`);
-            if (newRoomE1) roomBusy.delete(`${newRoomE1}:${oldSlot2}`);
-            teacherBusy.delete(`${e2.teacherId}:${oldSlot1}`);
-            classBusy.delete(`${e2.classId}:${oldSlot1}`);
-            if (newRoomE2) roomBusy.delete(`${newRoomE2}:${oldSlot1}`);
-            teacherBusy.delete(`${x1.teacherId}:${oldSlot1}`);
-            classBusy.delete(`${x1.classId}:${oldSlot1}`);
-            if (newRoomX1) roomBusy.delete(`${newRoomX1}:${oldSlot1}`);
-            teacherBusy.delete(`${x2.teacherId}:${oldSlot2}`);
-            classBusy.delete(`${x2.classId}:${oldSlot2}`);
-            if (newRoomX2) roomBusy.delete(`${newRoomX2}:${oldSlot2}`);
-            adjustTeacherLoad(x1.teacherId, sl1, -1);
-            adjustTeacherLoad(x1.teacherId, sl2, 1);
-            adjustTeacherLoad(x2.teacherId, sl2, -1);
-            adjustTeacherLoad(x2.teacherId, sl1, 1);
-            adjustClassTracking(e1.classId, e1.subjectId, sl2, -1);
-            adjustClassTracking(e1.classId, e1.subjectId, sl1, 1);
-            adjustClassTracking(e2.classId, e2.subjectId, sl1, -1);
-            adjustClassTracking(e2.classId, e2.subjectId, sl2, 1);
-            adjustClassTracking(x1.classId, x1.subjectId, sl1, -1);
-            adjustClassTracking(x1.classId, x1.subjectId, sl2, 1);
-            adjustClassTracking(x2.classId, x2.subjectId, sl2, -1);
-            adjustClassTracking(x2.classId, x2.subjectId, sl1, 1);
-            e1.timeSlotId = oldSlot1;
-            e1.roomId = oldRoomE1;
-            e2.timeSlotId = oldSlot2;
-            e2.roomId = oldRoomE2;
-            x1.timeSlotId = oldSlot2;
-            x1.roomId = oldRoomX1;
-            x2.timeSlotId = oldSlot1;
-            x2.roomId = oldRoomX2;
-            teacherBusy.set(`${e1.teacherId}:${oldSlot1}`, idx1);
-            classBusy.set(`${e1.classId}:${oldSlot1}`, idx1);
-            if (oldRoomE1) roomBusy.set(`${oldRoomE1}:${oldSlot1}`, idx1);
-            teacherBusy.set(`${e2.teacherId}:${oldSlot2}`, idx2);
-            classBusy.set(`${e2.classId}:${oldSlot2}`, idx2);
-            if (oldRoomE2) roomBusy.set(`${oldRoomE2}:${oldSlot2}`, idx2);
-            teacherBusy.set(`${x1.teacherId}:${oldSlot2}`, x1Idx);
-            classBusy.set(`${x1.classId}:${oldSlot2}`, x1Idx);
-            if (oldRoomX1) roomBusy.set(`${oldRoomX1}:${oldSlot2}`, x1Idx);
-            teacherBusy.set(`${x2.teacherId}:${oldSlot1}`, x2Idx);
-            classBusy.set(`${x2.classId}:${oldSlot1}`, x2Idx);
-            if (oldRoomX2) roomBusy.set(`${oldRoomX2}:${oldSlot1}`, x2Idx);
-          } else {
-            if (newRoomE1) roomBusy.delete(`${newRoomE1}:${oldSlot2}`);
-            if (newRoomE2) roomBusy.delete(`${newRoomE2}:${oldSlot1}`);
-            if (newRoomX1) roomBusy.delete(`${newRoomX1}:${oldSlot1}`);
-            if (newRoomX2) roomBusy.delete(`${newRoomX2}:${oldSlot2}`);
-            teacherBusy.set(`${e1.teacherId}:${oldSlot1}`, idx1);
-            classBusy.set(`${e1.classId}:${oldSlot1}`, idx1);
-            if (oldRoomE1) roomBusy.set(`${oldRoomE1}:${oldSlot1}`, idx1);
-            teacherBusy.set(`${e2.teacherId}:${oldSlot2}`, idx2);
-            classBusy.set(`${e2.classId}:${oldSlot2}`, idx2);
-            if (oldRoomE2) roomBusy.set(`${oldRoomE2}:${oldSlot2}`, idx2);
-            teacherBusy.set(`${x1.teacherId}:${oldSlot2}`, x1Idx);
-            classBusy.set(`${x1.classId}:${oldSlot2}`, x1Idx);
-            if (oldRoomX1) roomBusy.set(`${oldRoomX1}:${oldSlot2}`, x1Idx);
-            teacherBusy.set(`${x2.teacherId}:${oldSlot1}`, x2Idx);
-            classBusy.set(`${x2.classId}:${oldSlot1}`, x2Idx);
-            if (oldRoomX2) roomBusy.set(`${oldRoomX2}:${oldSlot1}`, x2Idx);
-          }
-        }
-      }
-      if (!improved) break;
-    }
       return 'Vào mục "Giáo viên" → chỉnh sửa lịch nghỉ/buổi không thể dạy hoặc giảm bớt số tiết trong "Phân công chuyên môn" của giáo viên này.';
     case 'HC02':
       return 'Kiểm tra lại "Tiết khóa cứng" và "Phân công chuyên môn" của lớp này để không có 2 môn xếp vào cùng một tiết.';
@@ -2579,7 +2281,7 @@ export function solveSchoolTimetable(
   let bestFailedAttemptPlaced = -1;
   let bestFailureDiagnostic: SolverErrorDetail | null = null;
 
-  const MAX_RESTARTS = 6;
+  const MAX_RESTARTS = 4;
   for (let attempt = 0; attempt < MAX_RESTARTS; attempt++) {
     const entries: PlacedEntry[] = [];
     const teacherBusy = new Map<string, number>();
@@ -3749,7 +3451,12 @@ export function solveSchoolTimetable(
           grade: clsObj?.grade ?? 0,
         };
         if (sessRec) sessRec.items.push(item);
-        else tSess.set(tsKey, { teacherId: e.teacherId, session: sl.session, items: [item] });
+        else
+          tSess.set(tsKey, {
+            teacherId: e.teacherId,
+            session: sl.session === 'afternoon' ? 'afternoon' : 'morning',
+            items: [item],
+          });
 
         let dSet = tDays.get(e.teacherId);
         if (!dSet) {
@@ -3915,7 +3622,7 @@ export function solveSchoolTimetable(
       gvbmTeacherIds.has(entries[idx].teacherId)
     );
 
-    const SA_ITERS = attempt === 0 ? 3200 : 1500;
+    const SA_ITERS = attempt === 0 ? 1800 : 900;
     for (let iter = 0; iter < SA_ITERS && mutableIndices.length > 1; iter++) {
       totalIterations++;
       const temp = Math.max(0.5, 45 * (1 - iter / SA_ITERS));
@@ -4255,6 +3962,306 @@ export function solveSchoolTimetable(
           classBusy.set(`${x2.classId}:${oldSlot1}`, x2Idx);
           if (oldRoomX2) roomBusy.set(`${oldRoomX2}:${oldSlot1}`, x2Idx);
         }
+      }
+    }
+
+    // Deterministic greedy GVBM polishing pass on promising restarts (reduces gaps & groups same subject+grade)
+    if (attempt === 0 || currentObj <= bestObj * 1.15) {
+      const byClassMutable = new Map<number, number[]>();
+      for (const mIdx of mutableIndices) {
+        const cid = entries[mIdx].classId;
+        const arr = byClassMutable.get(cid) || [];
+        arr.push(mIdx);
+        byClassMutable.set(cid, arr);
+      }
+      const byTeacherMutable = new Map<number, number[]>();
+      for (const gIdx of mutableGvbmIndices) {
+        const tid = entries[gIdx].teacherId;
+        const arr = byTeacherMutable.get(tid) || [];
+        arr.push(gIdx);
+        byTeacherMutable.set(tid, arr);
+      }
+
+      for (let sweep = 0; sweep < 2; sweep++) {
+        let improved = false;
+        for (const idxA of mutableGvbmIndices) {
+          const a = entries[idxA];
+          const sameClass = byClassMutable.get(a.classId) || [];
+          for (const idxB of sameClass) {
+            if (idxB === idxA) continue;
+            const b = entries[idxB];
+            const slA = slotMap.get(a.timeSlotId);
+            const slB = slotMap.get(b.timeSlotId);
+            if (!slA || !slB) continue;
+            if (!isSlotBasicValid(a.classId, a.teacherId, a.subjectId, slB)) continue;
+            if (!isSlotBasicValid(b.classId, b.teacherId, b.subjectId, slA)) continue;
+            if (a.teacherId !== b.teacherId) {
+              if (violatesTeacherLoadLimits(a.teacherId, slB, slA)) continue;
+              if (violatesTeacherLoadLimits(b.teacherId, slA, slB)) continue;
+            }
+            const tOccAtB = teacherBusy.get(`${a.teacherId}:${slB.id}`);
+            if (tOccAtB !== undefined && tOccAtB !== idxB) continue;
+            const tOccAtA = teacherBusy.get(`${b.teacherId}:${slA.id}`);
+            if (tOccAtA !== undefined && tOccAtA !== idxA) continue;
+
+            const oldSlotA = a.timeSlotId;
+            const oldRoomA = a.roomId;
+            const oldSlotB = b.timeSlotId;
+            const oldRoomB = b.roomId;
+            teacherBusy.delete(`${a.teacherId}:${oldSlotA}`);
+            classBusy.delete(`${a.classId}:${oldSlotA}`);
+            if (oldRoomA) roomBusy.delete(`${oldRoomA}:${oldSlotA}`);
+            teacherBusy.delete(`${b.teacherId}:${oldSlotB}`);
+            classBusy.delete(`${b.classId}:${oldSlotB}`);
+            if (oldRoomB) roomBusy.delete(`${oldRoomB}:${oldSlotB}`);
+
+            const newRoomA = pickFreeRoom(a.classId, a.subjectId, oldSlotB, roomBusy);
+            if (newRoomA !== undefined && newRoomA !== null) {
+              roomBusy.set(`${newRoomA}:${oldSlotB}`, idxA);
+            }
+            const newRoomB =
+              newRoomA !== undefined ? pickFreeRoom(b.classId, b.subjectId, oldSlotA, roomBusy) : undefined;
+
+            if (newRoomA !== undefined && newRoomB !== undefined) {
+              a.timeSlotId = oldSlotB;
+              a.roomId = newRoomA;
+              b.timeSlotId = oldSlotA;
+              b.roomId = newRoomB;
+              teacherBusy.set(`${a.teacherId}:${oldSlotB}`, idxA);
+              classBusy.set(`${a.classId}:${oldSlotB}`, idxA);
+              teacherBusy.set(`${b.teacherId}:${oldSlotA}`, idxB);
+              classBusy.set(`${b.classId}:${oldSlotA}`, idxB);
+              if (newRoomB) roomBusy.set(`${newRoomB}:${oldSlotA}`, idxB);
+              if (slA.dayOfWeek !== slB.dayOfWeek || slA.session !== slB.session) {
+                adjustTeacherLoad(a.teacherId, slA, -1);
+                adjustTeacherLoad(a.teacherId, slB, 1);
+                adjustTeacherLoad(b.teacherId, slB, -1);
+                adjustTeacherLoad(b.teacherId, slA, 1);
+              }
+              adjustClassTracking(a.classId, a.subjectId, slA, -1);
+              adjustClassTracking(a.classId, a.subjectId, slB, 1);
+              adjustClassTracking(b.classId, b.subjectId, slB, -1);
+              adjustClassTracking(b.classId, b.subjectId, slA, 1);
+
+              const newObj = computeObjective();
+              if (newObj < currentObj - 0.5) {
+                currentObj = newObj;
+                improved = true;
+                break;
+              }
+              teacherBusy.delete(`${a.teacherId}:${oldSlotB}`);
+              classBusy.delete(`${a.classId}:${oldSlotB}`);
+              if (newRoomA) roomBusy.delete(`${newRoomA}:${oldSlotB}`);
+              teacherBusy.delete(`${b.teacherId}:${oldSlotA}`);
+              classBusy.delete(`${b.classId}:${oldSlotA}`);
+              if (newRoomB) roomBusy.delete(`${newRoomB}:${oldSlotA}`);
+              if (slA.dayOfWeek !== slB.dayOfWeek || slA.session !== slB.session) {
+                adjustTeacherLoad(a.teacherId, slB, -1);
+                adjustTeacherLoad(a.teacherId, slA, 1);
+                adjustTeacherLoad(b.teacherId, slA, -1);
+                adjustTeacherLoad(b.teacherId, slB, 1);
+              }
+              adjustClassTracking(a.classId, a.subjectId, slB, -1);
+              adjustClassTracking(a.classId, a.subjectId, slA, 1);
+              adjustClassTracking(b.classId, b.subjectId, slA, -1);
+              adjustClassTracking(b.classId, b.subjectId, slB, 1);
+              a.timeSlotId = oldSlotA;
+              a.roomId = oldRoomA;
+              b.timeSlotId = oldSlotB;
+              b.roomId = oldRoomB;
+              teacherBusy.set(`${a.teacherId}:${oldSlotA}`, idxA);
+              classBusy.set(`${a.classId}:${oldSlotA}`, idxA);
+              if (oldRoomA) roomBusy.set(`${oldRoomA}:${oldSlotA}`, idxA);
+              teacherBusy.set(`${b.teacherId}:${oldSlotB}`, idxB);
+              classBusy.set(`${b.classId}:${oldSlotB}`, idxB);
+              if (oldRoomB) roomBusy.set(`${oldRoomB}:${oldSlotB}`, idxB);
+            } else {
+              if (newRoomA) roomBusy.delete(`${newRoomA}:${oldSlotB}`);
+              teacherBusy.set(`${a.teacherId}:${oldSlotA}`, idxA);
+              classBusy.set(`${a.classId}:${oldSlotA}`, idxA);
+              if (oldRoomA) roomBusy.set(`${oldRoomA}:${oldSlotA}`, idxA);
+              teacherBusy.set(`${b.teacherId}:${oldSlotB}`, idxB);
+              classBusy.set(`${b.classId}:${oldSlotB}`, idxB);
+              if (oldRoomB) roomBusy.set(`${oldRoomB}:${oldSlotB}`, idxB);
+            }
+          }
+        }
+
+        for (const idx1 of mutableGvbmIndices) {
+          const e1 = entries[idx1];
+          const peers = byTeacherMutable.get(e1.teacherId) || [];
+          for (const idx2 of peers) {
+            if (idx2 <= idx1) continue;
+            const e2 = entries[idx2];
+            if (e2.classId === e1.classId || e2.timeSlotId === e1.timeSlotId) continue;
+            const sl1 = slotMap.get(e1.timeSlotId);
+            const sl2 = slotMap.get(e2.timeSlotId);
+            if (!sl1 || !sl2) continue;
+            if (sl1.dayOfWeek === sl2.dayOfWeek && sl1.session === sl2.session) continue;
+
+            const x1Idx = classBusy.get(`${e1.classId}:${sl2.id}`);
+            const x2Idx = classBusy.get(`${e2.classId}:${sl1.id}`);
+            if (
+              x1Idx === undefined ||
+              x2Idx === undefined ||
+              !mutableSet.has(x1Idx) ||
+              !mutableSet.has(x2Idx)
+            ) {
+              continue;
+            }
+            const x1 = entries[x1Idx];
+            const x2 = entries[x2Idx];
+            if (x1.teacherId === e1.teacherId || x2.teacherId === e1.teacherId) continue;
+
+            if (!isSlotBasicValid(e1.classId, e1.teacherId, e1.subjectId, sl2)) continue;
+            if (!isSlotBasicValid(e2.classId, e2.teacherId, e2.subjectId, sl1)) continue;
+            if (!isSlotBasicValid(x1.classId, x1.teacherId, x1.subjectId, sl1)) continue;
+            if (!isSlotBasicValid(x2.classId, x2.teacherId, x2.subjectId, sl2)) continue;
+            if (x1.teacherId !== x2.teacherId) {
+              if (violatesTeacherLoadLimits(x1.teacherId, sl1, sl2)) continue;
+              if (violatesTeacherLoadLimits(x2.teacherId, sl2, sl1)) continue;
+            }
+            const occX1 = teacherBusy.get(`${x1.teacherId}:${sl1.id}`);
+            if (occX1 !== undefined && occX1 !== x2Idx) continue;
+            const occX2 = teacherBusy.get(`${x2.teacherId}:${sl2.id}`);
+            if (occX2 !== undefined && occX2 !== x1Idx) continue;
+
+            const oldSlot1 = sl1.id;
+            const oldSlot2 = sl2.id;
+            const oldRoomE1 = e1.roomId;
+            const oldRoomE2 = e2.roomId;
+            const oldRoomX1 = x1.roomId;
+            const oldRoomX2 = x2.roomId;
+
+            teacherBusy.delete(`${e1.teacherId}:${oldSlot1}`);
+            classBusy.delete(`${e1.classId}:${oldSlot1}`);
+            if (oldRoomE1) roomBusy.delete(`${oldRoomE1}:${oldSlot1}`);
+            teacherBusy.delete(`${e2.teacherId}:${oldSlot2}`);
+            classBusy.delete(`${e2.classId}:${oldSlot2}`);
+            if (oldRoomE2) roomBusy.delete(`${oldRoomE2}:${oldSlot2}`);
+            teacherBusy.delete(`${x1.teacherId}:${oldSlot2}`);
+            classBusy.delete(`${x1.classId}:${oldSlot2}`);
+            if (oldRoomX1) roomBusy.delete(`${oldRoomX1}:${oldSlot2}`);
+            teacherBusy.delete(`${x2.teacherId}:${oldSlot1}`);
+            classBusy.delete(`${x2.classId}:${oldSlot1}`);
+            if (oldRoomX2) roomBusy.delete(`${oldRoomX2}:${oldSlot1}`);
+
+            let okRooms = true;
+            const newRoomE1 = pickFreeRoom(e1.classId, e1.subjectId, oldSlot2, roomBusy);
+            if (newRoomE1 === undefined) okRooms = false;
+            else if (newRoomE1) roomBusy.set(`${newRoomE1}:${oldSlot2}`, idx1);
+            const newRoomE2 = okRooms ? pickFreeRoom(e2.classId, e2.subjectId, oldSlot1, roomBusy) : undefined;
+            if (newRoomE2 === undefined) okRooms = false;
+            else if (newRoomE2) roomBusy.set(`${newRoomE2}:${oldSlot1}`, idx2);
+            const newRoomX1 = okRooms ? pickFreeRoom(x1.classId, x1.subjectId, oldSlot1, roomBusy) : undefined;
+            if (newRoomX1 === undefined) okRooms = false;
+            else if (newRoomX1) roomBusy.set(`${newRoomX1}:${oldSlot1}`, x1Idx);
+            const newRoomX2 = okRooms ? pickFreeRoom(x2.classId, x2.subjectId, oldSlot2, roomBusy) : undefined;
+            if (newRoomX2 === undefined) okRooms = false;
+            else if (newRoomX2) roomBusy.set(`${newRoomX2}:${oldSlot2}`, x2Idx);
+
+            if (okRooms) {
+              e1.timeSlotId = oldSlot2;
+              e1.roomId = newRoomE1!;
+              e2.timeSlotId = oldSlot1;
+              e2.roomId = newRoomE2!;
+              x1.timeSlotId = oldSlot1;
+              x1.roomId = newRoomX1!;
+              x2.timeSlotId = oldSlot2;
+              x2.roomId = newRoomX2!;
+              teacherBusy.set(`${e1.teacherId}:${oldSlot2}`, idx1);
+              classBusy.set(`${e1.classId}:${oldSlot2}`, idx1);
+              teacherBusy.set(`${e2.teacherId}:${oldSlot1}`, idx2);
+              classBusy.set(`${e2.classId}:${oldSlot1}`, idx2);
+              teacherBusy.set(`${x1.teacherId}:${oldSlot1}`, x1Idx);
+              classBusy.set(`${x1.classId}:${oldSlot1}`, x1Idx);
+              teacherBusy.set(`${x2.teacherId}:${oldSlot2}`, x2Idx);
+              classBusy.set(`${x2.classId}:${oldSlot2}`, x2Idx);
+
+              adjustTeacherLoad(x1.teacherId, sl2, -1);
+              adjustTeacherLoad(x1.teacherId, sl1, 1);
+              adjustTeacherLoad(x2.teacherId, sl1, -1);
+              adjustTeacherLoad(x2.teacherId, sl2, 1);
+              adjustClassTracking(e1.classId, e1.subjectId, sl1, -1);
+              adjustClassTracking(e1.classId, e1.subjectId, sl2, 1);
+              adjustClassTracking(e2.classId, e2.subjectId, sl2, -1);
+              adjustClassTracking(e2.classId, e2.subjectId, sl1, 1);
+              adjustClassTracking(x1.classId, x1.subjectId, sl2, -1);
+              adjustClassTracking(x1.classId, x1.subjectId, sl1, 1);
+              adjustClassTracking(x2.classId, x2.subjectId, sl1, -1);
+              adjustClassTracking(x2.classId, x2.subjectId, sl2, 1);
+
+              const newObj = computeObjective();
+              if (newObj < currentObj - 0.5) {
+                currentObj = newObj;
+                improved = true;
+                break;
+              }
+              teacherBusy.delete(`${e1.teacherId}:${oldSlot2}`);
+              classBusy.delete(`${e1.classId}:${oldSlot2}`);
+              if (newRoomE1) roomBusy.delete(`${newRoomE1}:${oldSlot2}`);
+              teacherBusy.delete(`${e2.teacherId}:${oldSlot1}`);
+              classBusy.delete(`${e2.classId}:${oldSlot1}`);
+              if (newRoomE2) roomBusy.delete(`${newRoomE2}:${oldSlot1}`);
+              teacherBusy.delete(`${x1.teacherId}:${oldSlot1}`);
+              classBusy.delete(`${x1.classId}:${oldSlot1}`);
+              if (newRoomX1) roomBusy.delete(`${newRoomX1}:${oldSlot1}`);
+              teacherBusy.delete(`${x2.teacherId}:${oldSlot2}`);
+              classBusy.delete(`${x2.classId}:${oldSlot2}`);
+              if (newRoomX2) roomBusy.delete(`${newRoomX2}:${oldSlot2}`);
+              adjustTeacherLoad(x1.teacherId, sl1, -1);
+              adjustTeacherLoad(x1.teacherId, sl2, 1);
+              adjustTeacherLoad(x2.teacherId, sl2, -1);
+              adjustTeacherLoad(x2.teacherId, sl1, 1);
+              adjustClassTracking(e1.classId, e1.subjectId, sl2, -1);
+              adjustClassTracking(e1.classId, e1.subjectId, sl1, 1);
+              adjustClassTracking(e2.classId, e2.subjectId, sl1, -1);
+              adjustClassTracking(e2.classId, e2.subjectId, sl2, 1);
+              adjustClassTracking(x1.classId, x1.subjectId, sl1, -1);
+              adjustClassTracking(x1.classId, x1.subjectId, sl2, 1);
+              adjustClassTracking(x2.classId, x2.subjectId, sl2, -1);
+              adjustClassTracking(x2.classId, x2.subjectId, sl1, 1);
+              e1.timeSlotId = oldSlot1;
+              e1.roomId = oldRoomE1;
+              e2.timeSlotId = oldSlot2;
+              e2.roomId = oldRoomE2;
+              x1.timeSlotId = oldSlot2;
+              x1.roomId = oldRoomX1;
+              x2.timeSlotId = oldSlot1;
+              x2.roomId = oldRoomX2;
+              teacherBusy.set(`${e1.teacherId}:${oldSlot1}`, idx1);
+              classBusy.set(`${e1.classId}:${oldSlot1}`, idx1);
+              if (oldRoomE1) roomBusy.set(`${oldRoomE1}:${oldSlot1}`, idx1);
+              teacherBusy.set(`${e2.teacherId}:${oldSlot2}`, idx2);
+              classBusy.set(`${e2.classId}:${oldSlot2}`, idx2);
+              if (oldRoomE2) roomBusy.set(`${oldRoomE2}:${oldSlot2}`, idx2);
+              teacherBusy.set(`${x1.teacherId}:${oldSlot2}`, x1Idx);
+              classBusy.set(`${x1.classId}:${oldSlot2}`, x1Idx);
+              if (oldRoomX1) roomBusy.set(`${oldRoomX1}:${oldSlot2}`, x1Idx);
+              teacherBusy.set(`${x2.teacherId}:${oldSlot1}`, x2Idx);
+              classBusy.set(`${x2.classId}:${oldSlot1}`, x2Idx);
+              if (oldRoomX2) roomBusy.set(`${oldRoomX2}:${oldSlot1}`, x2Idx);
+            } else {
+              if (newRoomE1) roomBusy.delete(`${newRoomE1}:${oldSlot2}`);
+              if (newRoomE2) roomBusy.delete(`${newRoomE2}:${oldSlot1}`);
+              if (newRoomX1) roomBusy.delete(`${newRoomX1}:${oldSlot1}`);
+              if (newRoomX2) roomBusy.delete(`${newRoomX2}:${oldSlot2}`);
+              teacherBusy.set(`${e1.teacherId}:${oldSlot1}`, idx1);
+              classBusy.set(`${e1.classId}:${oldSlot1}`, idx1);
+              if (oldRoomE1) roomBusy.set(`${oldRoomE1}:${oldSlot1}`, idx1);
+              teacherBusy.set(`${e2.teacherId}:${oldSlot2}`, idx2);
+              classBusy.set(`${e2.classId}:${oldSlot2}`, idx2);
+              if (oldRoomE2) roomBusy.set(`${oldRoomE2}:${oldSlot2}`, idx2);
+              teacherBusy.set(`${x1.teacherId}:${oldSlot2}`, x1Idx);
+              classBusy.set(`${x1.classId}:${oldSlot2}`, x1Idx);
+              if (oldRoomX1) roomBusy.set(`${oldRoomX1}:${oldSlot2}`, x1Idx);
+              teacherBusy.set(`${x2.teacherId}:${oldSlot1}`, x2Idx);
+              classBusy.set(`${x2.classId}:${oldSlot1}`, x2Idx);
+              if (oldRoomX2) roomBusy.set(`${oldRoomX2}:${oldSlot1}`, x2Idx);
+            }
+          }
+        }
+        if (!improved) break;
       }
     }
 
