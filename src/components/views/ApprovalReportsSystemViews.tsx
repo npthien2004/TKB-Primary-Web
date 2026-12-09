@@ -31,6 +31,7 @@ import {
   isSubjectTeacherGVBM,
 } from '../../lib/teacherFormat';
 import { ConfirmDialog } from '../ConfirmDialog';
+import { AdminBackupRestorePanel } from '../AdminBackupRestorePanel';
 
 interface BaseProps {
   bundle: YearBundle;
@@ -1320,6 +1321,9 @@ export const DataExchangeView: React.FC<BaseProps> = ({ bundle, user, onRefresh,
             ? 'Năm học này đang ở trạng thái Đã khóa nên chức năng nhập dữ liệu từ Excel tạm ẩn để bảo toàn dữ liệu lịch sử.'
             : 'Tài khoản của bạn chỉ có quyền xem và xuất tệp; liên hệ Quản trị viên hoặc Ban giám hiệu nếu cần nhập dữ liệu.'}
         </div>
+      )}
+      {user.role === 'admin' && (
+        <AdminBackupRestorePanel onNotify={onNotify} onRefresh={onRefresh} />
       )}
     </div>
   );
