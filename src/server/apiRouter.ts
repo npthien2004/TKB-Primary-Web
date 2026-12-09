@@ -1,7 +1,11 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import express, { type Response } from 'express';
 import { z } from 'zod';
-import { and, desc, eq, inArray } from 'drizzle-orm';
-import { db } from '../db/index.ts';
+import { and, desc, eq, inArray, ne } from 'drizzle-orm';
+import { createPool, db } from '../db/index.ts';
 import {
   auditLogs,
   classes,
@@ -31,9 +35,9 @@ import {
   canSubjectUseHomeroomFallback,
   evaluateTimetable,
   getSolutionForIssue,
-  type PlacedEntry,
-  type SolverInput,
-  type SolverStrategy,
+  PlacedEntry,
+  SolverInput,
+  SolverStrategy,
   solveSchoolTimetable,
   validateManualSwapOrMove,
   validateSchoolYearData,
@@ -3486,5 +3490,392 @@ apiRouter.get('/audit-logs', requireRoles('admin', 'principal', 'vice_principal'
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: 'Không thể tải nhật ký thao tác.' });
+  }
+});
+
+// =========================================================================
+// 14. INDEPENDENT FULL-SYSTEM BACKUP & RESTORE (ADMIN ONLY — 15 TABLES)
+// =========================================================================
+class BackupUploadError extends Error {
+  statusCode: number;
+  constructor(statusCode: number, message: string) {
+    super(message);
+    this.statusCode = statusCode;
+  }
+}
+
+function extractBackupPassphraseFromHeaders(req: AuthRequest): string | undefined {
+  const b64 = req.header('x-backup-passphrase-b64');
+  if (b64 && b64.trim().length > 0) {
+    try {
+      const decoded = Buffer.from(b64.trim(), 'base64').toString('utf8');
+      return decoded.length > 0 ? decoded : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+  const raw = req.header('x-backup-passphrase');
+  return raw && raw.length > 0 ? raw : undefined;
+}
+
+async function streamRequestToTempBackupFile(
+  req: AuthRequest,
+  maxBytes: number
+): Promise<{ filePath: string; sizeBytes: number }> {
+  const filePath = path.join(
+    os.tmpdir(),
+    `tkb_upload_${Date.now()}_${crypto.randomBytes(8).toString('hex')}.bin`
+  );
+
+  return new Promise((resolve, reject) => {
+    let totalBytes = 0;
+    let settled = false;
+    let headerChecked = false;
+    const headerChunks: Buffer[] = [];
+    let headerCollected = 0;
+
+    const out = fs.createWriteStream(filePath, { mode: 0o600 });
+
+    const fail = (err: Error) => {
+      if (settled) return;
+      settled = true;
+      req.removeListener('data', onData);
+      req.removeListener('end', onEnd);
+      req.removeListener('error', onReqError);
+      req.removeListener('aborted', onAborted);
+      out.destroy();
+      fs.promises.unlink(filePath).catch(() => {});
+      reject(err);
+    };
+
+    const onData = (chunk: Buffer | string) => {
+      if (settled) return;
+      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      totalBytes += buf.length;
+
+      if (totalBytes > maxBytes) {
+        req.pause();
+        fail(
+          new BackupUploadError(
+            413,
+            `Tệp sao lưu vượt quá giới hạn tải lên (${getMaxUploadMb()} MB). Vui lòng dùng CLI độc lập.`
+          )
+        );
+        return;
+      }
+
+      if (!headerChecked) {
+        headerChunks.push(buf);
+        headerCollected += buf.length;
+        if (headerCollected >= 4) {
+          const head = Buffer.concat(headerChunks, headerCollected);
+          headerChecked = true;
+          if (!isEncryptedEnvelopeHeader(head) && !isGzipHeader(head)) {
+            req.pause();
+            fail(
+              new BackupUploadError(
+                400,
+                'Định dạng tệp không hợp lệ. Chỉ chấp nhận tệp Portable Snapshot (.ndjson.gz) hoặc tệp mã hóa chuẩn TKB1 (.tkb.enc).'
+              )
+            );
+            return;
+          }
+        }
+      }
+
+      if (!out.write(buf)) {
+        req.pause();
+        out.once('drain', () => {
+          if (!settled) req.resume();
+        });
+      }
+    };
+
+    const onEnd = () => {
+      if (settled) return;
+      if (totalBytes === 0) {
+        fail(new BackupUploadError(400, 'Tệp tải lên rỗng. Vui lòng chọn tệp sao lưu hợp lệ.'));
+        return;
+      }
+      if (!headerChecked) {
+        const head = Buffer.concat(headerChunks, headerCollected);
+        if (!isEncryptedEnvelopeHeader(head) && !isGzipHeader(head)) {
+          fail(
+            new BackupUploadError(
+              400,
+              'Định dạng tệp không hợp lệ. Chỉ chấp nhận tệp .ndjson.gz hoặc .tkb.enc.'
+            )
+          );
+          return;
+        }
+      }
+      out.end();
+    };
+
+    const onReqError = (err: Error) => {
+      fail(new BackupUploadError(400, `Lỗi đọc luồng tệp tải lên: ${err.message}`));
+    };
+
+    const onAborted = () => {
+      fail(new BackupUploadError(499, 'Quá trình tải tệp lên đã bị hủy.'));
+    };
+
+    out.on('error', (err) => {
+      fail(new BackupUploadError(500, `Lỗi ghi tệp tạm kiểm tra sao lưu: ${err.message}`));
+    });
+
+    out.on('finish', () => {
+      if (settled) return;
+      settled = true;
+      resolve({ filePath, sizeBytes: totalBytes });
+    });
+
+    req.on('data', onData);
+    req.on('end', onEnd);
+    req.on('error', onReqError);
+    req.on('aborted', onAborted);
+  });
+}
+
+apiRouter.get('/admin/backups/capabilities', requireRoles('admin'), async (_req: AuthRequest, res) => {
+  try {
+    const capabilities = await detectBackupCapabilities(createPool());
+    res.json(capabilities);
+  } catch (error) {
+    console.error('Backup capabilities check failed:', error);
+    res.status(500).json({ error: 'Không thể kiểm tra trạng thái hệ thống sao lưu.' });
+  }
+});
+
+apiRouter.get('/admin/backups/history', requireRoles('admin'), async (_req: AuthRequest, res) => {
+  try {
+    const history = await db
+      .select()
+      .from(auditLogs)
+      .where(inArray(auditLogs.action, [...BACKUP_AUDIT_ACTIONS]))
+      .orderBy(desc(auditLogs.createdAt))
+      .limit(50);
+    res.json(history);
+  } catch (error) {
+    console.error('Backup history query failed:', error);
+    res.status(500).json({ error: 'Không thể tải lịch sử sao lưu.' });
+  }
+});
+
+apiRouter.post('/admin/backups/export', requireRoles('admin'), async (req: AuthRequest, res) => {
+  const schema = z
+    .object({
+      passphrase: z.string().optional(),
+    })
+    .strict();
+
+  const parsed = schema.safeParse(req.body ?? {});
+  if (!parsed.success) {
+    return res.status(400).json({
+      error: 'Tham số xuất sao lưu không hợp lệ. Hệ thống không nhận thông tin kết nối cơ sở dữ liệu từ giao diện.',
+    });
+  }
+
+  const rawPassphrase = parsed.data.passphrase?.trim() ? parsed.data.passphrase : undefined;
+  if (rawPassphrase !== undefined && rawPassphrase.length < 8) {
+    return res.status(400).json({
+      error: 'Mật khẩu mã hóa phải có tối thiểu 8 ký tự.',
+    });
+  }
+
+  try {
+    const exported = await exportPortableBackupToFile({
+      pool: createPool(),
+      passphrase: rawPassphrase,
+    });
+
+    await writeAudit(req, {
+      schoolYearId: null,
+      action: 'BACKUP_EXPORT',
+      entityType: BACKUP_AUDIT_ENTITY_TYPE,
+      entityId: exported.manifest.backupId,
+      summary: `Xuất bản sao lưu toàn hệ thống 15 bảng (${exported.manifest.totalRows} bản ghi${exported.manifest.encrypted ? ', mã hóa AES-256-GCM' : ''})`,
+      details: {
+        backupId: exported.manifest.backupId,
+        format: exported.manifest.format,
+        fileSizeBytes: exported.manifest.fileSizeBytes,
+        fileSha256: exported.manifest.fileSha256,
+        payloadSha256: exported.manifest.payloadSha256,
+        encrypted: exported.manifest.encrypted,
+        encryptionAlgorithm: exported.manifest.encryptionAlgorithm,
+        tableCount: exported.manifest.tableCount,
+        totalRows: exported.manifest.totalRows,
+        rowCounts: exported.manifest.rowCounts,
+        postgresVersion: exported.manifest.postgresVersion,
+        schemaVersion: exported.manifest.schemaVersion,
+        status: 'success',
+      },
+    });
+
+    res.setHeader('Content-Type', exported.mimeType);
+    res.setHeader('Content-Disposition', `attachment; filename="${exported.filename}"`);
+    res.setHeader('Content-Length', String(exported.manifest.fileSizeBytes));
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Backup-Id', exported.manifest.backupId);
+    res.setHeader('X-Backup-Sha256', exported.manifest.fileSha256);
+    res.setHeader('X-Backup-Payload-Sha256', exported.manifest.payloadSha256);
+    res.setHeader('X-Backup-Encrypted', String(exported.manifest.encrypted));
+
+    let cleaned = false;
+    const runCleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      exported.cleanup().catch(() => {});
+    };
+
+    const readStream = fs.createReadStream(exported.filePath);
+    readStream.once('error', (err) => {
+      console.error('Backup download stream error:', err);
+      runCleanup();
+      if (!res.headersSent) {
+        res.status(500).json({ error: 'Lỗi khi truyền tệp sao lưu về máy.' });
+      } else {
+        res.destroy();
+      }
+    });
+    res.once('close', runCleanup);
+    res.once('finish', runCleanup);
+    readStream.pipe(res);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Không thể xuất bản sao lưu hệ thống.';
+    console.error('Backup export failed:', message);
+    await writeAudit(req, {
+      schoolYearId: null,
+      action: 'BACKUP_EXPORT',
+      entityType: BACKUP_AUDIT_ENTITY_TYPE,
+      summary: 'Xuất bản sao lưu toàn hệ thống thất bại',
+      details: { status: 'failed', errorMessage: message },
+    });
+    const status = message.includes('Đang có một tiến trình sao lưu') ? 409 : 500;
+    return res.status(status).json({ error: message });
+  }
+});
+
+apiRouter.post('/admin/backups/verify', requireRoles('admin'), async (req: AuthRequest, res) => {
+  let tempPath: string | null = null;
+  try {
+    const uploaded = await streamRequestToTempBackupFile(req, getMaxUploadBytes());
+    tempPath = uploaded.filePath;
+    const passphrase = extractBackupPassphraseFromHeaders(req);
+
+    const result = await verifyPortableBackupFile({
+      filePath: tempPath,
+      passphrase,
+      pool: createPool(),
+    });
+
+    await writeAudit(req, {
+      schoolYearId: null,
+      action: 'BACKUP_VERIFY',
+      entityType: BACKUP_AUDIT_ENTITY_TYPE,
+      summary: result.valid
+        ? `Kiểm tra toàn vẹn bản sao lưu đạt (${result.tableCount} bảng, ${result.totalRows} bản ghi)`
+        : `Kiểm tra toàn vẹn bản sao lưu không đạt (${result.errors.length} lỗi)`,
+      details: {
+        format: result.format,
+        fileSizeBytes: result.fileSizeBytes,
+        fileSha256: result.fileSha256,
+        payloadSha256: result.payloadSha256,
+        encrypted: result.encrypted,
+        tableCount: result.tableCount,
+        totalRows: result.totalRows,
+        postgresVersion: result.postgresVersion,
+        schemaVersion: result.schemaVersion,
+        status: result.valid ? 'success' : 'failed',
+      },
+    });
+
+    return res.json(result);
+  } catch (error) {
+    if (error instanceof BackupUploadError) {
+      return res.status(error.statusCode).json({ error: error.message });
+    }
+    const message = error instanceof Error ? error.message : 'Không thể kiểm tra tệp sao lưu.';
+    console.error('Backup verify failed:', message);
+    return res.status(400).json({ error: message });
+  } finally {
+    if (tempPath) {
+      await fs.promises.unlink(tempPath).catch(() => {});
+    }
+  }
+});
+
+apiRouter.post('/admin/backups/restore', requireRoles('admin'), async (req: AuthRequest, res) => {
+  if (!isWebRestoreEnabled()) {
+    return res.status(403).json({
+      error:
+        'Chức năng khôi phục qua giao diện web đang bị khóa (ALLOW_WEB_RESTORE != "true") để bảo vệ cơ sở dữ liệu vận hành. Vui lòng sử dụng công cụ CLI độc lập trên database thử nghiệm.',
+    });
+  }
+
+  const confirmationPhrase = (req.header('x-restore-confirm') || '').trim();
+  if (confirmationPhrase !== RESTORE_CONFIRMATION_PHRASE) {
+    return res.status(400).json({
+      error: `Thiếu hoặc sai mã xác nhận. Vui lòng nhập chính xác "${RESTORE_CONFIRMATION_PHRASE}".`,
+    });
+  }
+
+  let tempPath: string | null = null;
+  try {
+    const uploaded = await streamRequestToTempBackupFile(req, getMaxUploadBytes());
+    tempPath = uploaded.filePath;
+    const passphrase = extractBackupPassphraseFromHeaders(req);
+
+    const result = await restorePortableBackupFromFile({
+      filePath: tempPath,
+      passphrase,
+      pool: createPool(),
+      confirmationPhrase,
+      allowCliMode: false,
+    });
+
+    await writeAudit(req, {
+      schoolYearId: null,
+      action: 'BACKUP_RESTORE',
+      entityType: BACKUP_AUDIT_ENTITY_TYPE,
+      summary: `Khôi phục toàn hệ thống thành công (${result.restoredTables} bảng, ${result.totalRows} bản ghi, ${result.sequencesVerified} sequences)`,
+      details: {
+        tableCount: result.restoredTables,
+        totalRows: result.totalRows,
+        rowCounts: result.rowCounts,
+        fileSha256: result.fileSha256,
+        payloadSha256: result.payloadSha256,
+        sequencesVerified: result.sequencesVerified,
+        foreignKeysCount: result.foreignKeysCount,
+        indexesCount: result.indexesCount,
+        rootAdminVerified: result.rootAdminVerified,
+        status: 'success',
+      },
+    });
+
+    return res.json(result);
+  } catch (error) {
+    if (error instanceof BackupUploadError) {
+      return res.status(error.statusCode).json({ error: error.message });
+    }
+    const message = error instanceof Error ? error.message : 'Khôi phục cơ sở dữ liệu thất bại.';
+    console.error('Backup restore failed:', message);
+    await writeAudit(req, {
+      schoolYearId: null,
+      action: 'BACKUP_RESTORE',
+      entityType: BACKUP_AUDIT_ENTITY_TYPE,
+      summary: 'Khôi phục cơ sở dữ liệu thất bại (đã hủy toàn bộ giao dịch)',
+      details: { status: 'failed', errorMessage: message },
+    });
+    const status = message.includes('Đang có một tiến trình khôi phục')
+      ? 409
+      : message.includes('không trống') || message.includes('đang chứa dữ liệu')
+        ? 409
+        : 400;
+    return res.status(status).json({ error: message });
+  } finally {
+    if (tempPath) {
+      await fs.promises.unlink(tempPath).catch(() => {});
+    }
   }
 });

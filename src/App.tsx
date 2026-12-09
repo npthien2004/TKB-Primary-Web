@@ -19,6 +19,7 @@ import {
   LogOut,
   Menu,
   Play,
+  Plus,
   School,
   ShieldCheck,
   SlidersHorizontal,
@@ -59,6 +60,7 @@ import {
   ReportsView,
   UsersView,
 } from './components/views/ApprovalReportsSystemViews';
+import { AdminBackupRestorePanel } from './components/AdminBackupRestorePanel';
 
 interface NavGroup {
   label: string;
@@ -139,11 +141,13 @@ export default function App() {
   const [signingIn, setSigningIn] = useState(false);
 
   const [appUser, setAppUser] = useState<AppUser | null>(null);
+  const [sessionLoaded, setSessionLoaded] = useState(false);
   const [schoolYears, setSchoolYears] = useState<SchoolYear[]>([]);
   const [activeYearId, setActiveYearId] = useState<number | null>(null);
   const [bundle, setBundle] = useState<YearBundle | null>(null);
   const [bundleLoading, setBundleLoading] = useState(false);
   const [bundleError, setBundleError] = useState<string>('');
+  const [openCreateYearModal, setOpenCreateYearModal] = useState(false);
 
   const [activeScreen, setActiveScreen] = useState<NavScreenId>('dashboard');
   const [selectedRunId, setSelectedRunId] = useState<number | null>(null);
@@ -167,7 +171,11 @@ export default function App() {
       setAuthReady(true);
       if (!u) {
         setAppUser(null);
+        setSessionLoaded(false);
+        setSchoolYears([]);
+        setActiveYearId(null);
         setBundle(null);
+        setBundleError('');
       }
     });
     return () => unsub();
@@ -176,17 +184,25 @@ export default function App() {
   // Load user profile & school years upon login
   const loadSessionAndYears = useCallback(async () => {
     if (!fbUser) return;
+    setBundleError('');
     try {
       const data = await apiRequest<{ user: AppUser; schoolYears: SchoolYear[] }>('/api/me');
       setAppUser(data.user);
       setSchoolYears(data.schoolYears);
-      setActiveYearId((prev) => {
-        if (prev && data.schoolYears.some((y) => y.id === prev)) return prev;
-        const active = data.schoolYears.find((y) => y.status === 'active') || data.schoolYears[0];
-        return active ? active.id : null;
-      });
+      if (data.schoolYears.length === 0) {
+        setActiveYearId(null);
+        setBundle(null);
+      } else {
+        setActiveYearId((prev) => {
+          if (prev && data.schoolYears.some((y) => y.id === prev)) return prev;
+          const active = data.schoolYears.find((y) => y.status === 'active') || data.schoolYears[0];
+          return active ? active.id : null;
+        });
+      }
     } catch (err: unknown) {
       setBundleError((err as Error).message);
+    } finally {
+      setSessionLoaded(true);
     }
   }, [fbUser]);
 
@@ -337,6 +353,32 @@ export default function App() {
                 <div className="mt-6 border-t border-slate-100 pt-4 text-[11px] leading-relaxed text-slate-500">
                   Mọi phiên làm việc được xác thực mã hóa và ghi nhận nhật ký thao tác theo vai trò người dùng.
                 </div>
+
+                <div className="mt-4 rounded-md border border-amber-200 bg-amber-50/70 p-3 text-xs">
+                  <div className="font-semibold text-amber-900">
+                    Chẩn đoán tạm thời (Firebase Authorized Domain)
+                  </div>
+                  <table className="mt-2 w-full border-collapse text-[11px]">
+                    <tbody>
+                      <tr className="border-t border-amber-200/80">
+                        <td className="py-1.5 pr-2 font-medium text-amber-900 whitespace-nowrap align-top">
+                          hostname
+                        </td>
+                        <td className="py-1.5 font-mono text-slate-900 break-all select-all">
+                          {typeof window !== 'undefined' ? window.location.hostname : ''}
+                        </td>
+                      </tr>
+                      <tr className="border-t border-amber-200/80">
+                        <td className="py-1.5 pr-2 font-medium text-amber-900 whitespace-nowrap align-top">
+                          origin
+                        </td>
+                        <td className="py-1.5 font-mono text-slate-900 break-all select-all">
+                          {typeof window !== 'undefined' ? window.location.origin : ''}
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
               </div>
             </div>
           </div>
@@ -482,18 +524,23 @@ export default function App() {
           <div className="flex items-center gap-3 shrink-0">
             <select
               aria-label="Chọn năm học"
+              disabled={schoolYears.length === 0}
               value={activeYearId || ''}
               onChange={(e) => {
                 setActiveYearId(Number(e.target.value));
                 setSelectedRunId(null);
               }}
-              className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 max-w-[240px]"
+              className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 max-w-[240px] disabled:bg-slate-50 disabled:text-slate-400"
             >
-              {schoolYears.map((sy) => (
-                <option key={sy.id} value={sy.id}>
-                  {sy.code} {sy.isSample ? '(Mẫu)' : ''} {sy.status === 'locked' ? '[Khóa]' : ''}
-                </option>
-              ))}
+              {schoolYears.length === 0 ? (
+                <option value="">Chưa có năm học</option>
+              ) : (
+                schoolYears.map((sy) => (
+                  <option key={sy.id} value={sy.id}>
+                    {sy.code} {sy.isSample ? '(Mẫu)' : ''} {sy.status === 'locked' ? '[Khóa]' : ''}
+                  </option>
+                ))
+              )}
             </select>
           </div>
         </header>
@@ -518,13 +565,113 @@ export default function App() {
               <p className="mt-1 text-xs">{bundleError}</p>
               <button
                 type="button"
-                onClick={loadBundle}
+                onClick={() => (activeYearId ? loadBundle() : loadSessionAndYears())}
                 className="mt-3 rounded-md bg-red-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-800"
               >
                 Thử tải lại
               </button>
             </div>
-          ) : !bundle || !appUser || bundleLoading && !bundle ? (
+          ) : !sessionLoaded || !appUser ? (
+            <div className="rounded-lg border border-slate-200 bg-white p-12 text-center text-sm text-slate-500">
+              Đang tải thông tin tài khoản và danh sách năm học...
+            </div>
+          ) : activeScreen === 'users' && canApprove(appUser.role) ? (
+            <UsersView user={appUser} onNotify={notify} />
+          ) : schoolYears.length === 0 ? (
+            activeScreen === 'school_years' ? (
+              <SchoolYearsView
+                schoolYears={schoolYears}
+                activeYearId={activeYearId}
+                user={appUser}
+                initialOpenCreate={openCreateYearModal}
+                onSelectYear={(id) => {
+                  setOpenCreateYearModal(false);
+                  setActiveYearId(id);
+                  setActiveScreen('dashboard');
+                }}
+                onRefreshYears={loadSessionAndYears}
+                onNotify={notify}
+              />
+            ) : activeScreen === 'data_exchange' && appUser.role === 'admin' ? (
+              <AdminBackupRestorePanel onNotify={notify} onRefresh={loadSessionAndYears} />
+            ) : (
+              <div className="mx-auto max-w-2xl rounded-lg border border-slate-200 bg-white p-8">
+                <div className="flex items-start gap-4">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-[#1E3A5F]/10 text-[#1E3A5F]">
+                    <CalendarRange className="h-5 w-5" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <h1 className="font-display text-lg font-bold text-slate-900">
+                      Chưa có năm học nào trong hệ thống
+                    </h1>
+                    <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
+                      Cơ sở dữ liệu hiện đang sạch và không tự động khởi tạo dữ liệu mẫu. Hãy tạo năm học đầu tiên để bắt đầu quản lý dữ liệu trường tiểu học và xếp thời khóa biểu.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="mt-6 grid grid-cols-1 gap-3 border-y border-slate-100 py-5 sm:grid-cols-3">
+                  <div className="rounded-md bg-slate-50 p-3.5">
+                    <div className="text-xs font-semibold text-[#1E3A5F]">Bước 1 · Khởi tạo năm học</div>
+                    <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                      Tạo năm học chính thức (ví dụ 2026–2027) với khung thời gian và ràng buộc mặc định.
+                    </p>
+                  </div>
+                  <div className="rounded-md bg-slate-50 p-3.5">
+                    <div className="text-xs font-semibold text-[#1E3A5F]">Bước 2 · Thiết lập dữ liệu nền</div>
+                    <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                      Nhập danh sách Giáo viên, Lớp học, Phòng học, Môn học và Phân công chuyên môn.
+                    </p>
+                  </div>
+                  <div className="rounded-md bg-slate-50 p-3.5">
+                    <div className="text-xs font-semibold text-[#1E3A5F]">Bước 3 · Tự động xếp TKB</div>
+                    <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                      Kiểm tra tính hợp lệ, chạy thuật toán xếp toàn trường, phê duyệt và xuất Excel/PDF.
+                    </p>
+                  </div>
+                </div>
+
+                {canEditData(appUser.role) ? (
+                  <div className="mt-6 flex flex-wrap items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpenCreateYearModal(true);
+                        setActiveScreen('school_years');
+                      }}
+                      className="inline-flex items-center gap-2 rounded-md bg-[#1E3A5F] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#162d4a]"
+                    >
+                      <Plus className="h-4 w-4" />
+                      Tạo năm học mới
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpenCreateYearModal(false);
+                        setActiveScreen('school_years');
+                      }}
+                      className="inline-flex items-center gap-2 rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                    >
+                      Mở quản lý năm học
+                    </button>
+                    {appUser.role === 'admin' && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveScreen('data_exchange')}
+                        className="inline-flex items-center gap-2 rounded-md border border-[#1E3A5F]/30 bg-[#1E3A5F]/5 px-4 py-2 text-sm font-medium text-[#1E3A5F] hover:bg-[#1E3A5F]/10"
+                      >
+                        Sao lưu &amp; Khôi phục hệ thống
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <div className="mt-6 rounded-md border border-slate-200 bg-slate-50 px-4 py-3 text-xs leading-relaxed text-slate-600">
+                    Tài khoản của bạn hiện có vai trò <span className="font-semibold text-slate-900">{ROLE_LABELS[appUser.role]}</span> (chỉ xem). Vui lòng liên hệ Quản trị hệ thống hoặc Ban Giám hiệu để khởi tạo năm học đầu tiên.
+                  </div>
+                )}
+              </div>
+            )
+          ) : !bundle || (bundleLoading && !bundle) ? (
             <div className="rounded-lg border border-slate-200 bg-white p-12 text-center text-sm text-slate-500">
               Đang tải dữ liệu cơ sở dữ liệu năm học...
             </div>

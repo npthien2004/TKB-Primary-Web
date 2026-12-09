@@ -1,4 +1,4 @@
-import type { Request, Response, NextFunction } from 'express';
+﻿import type { Request, Response, NextFunction } from 'express';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { adminAuth } from '../lib/firebase-admin.ts';
 import { db } from '../db/index.ts';
@@ -29,7 +29,11 @@ export interface AuthRequest extends Request {
   appUser?: AppUserRecord;
 }
 
-const BOOTSTRAP_ADMIN_EMAIL = 'npthien2004@gmail.com';
+export const BOOTSTRAP_ADMIN_EMAIL = 'npthien2004@gmail.com';
+
+export function isBootstrapAdminEmail(email: string | null | undefined): boolean {
+  return (email || '').trim().toLowerCase() === BOOTSTRAP_ADMIN_EMAIL;
+}
 
 async function syncUserRecord(decoded: DecodedIdToken): Promise<AppUserRecord> {
   const email = (decoded.email || '').toLowerCase();
